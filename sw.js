@@ -1,4 +1,4 @@
-const CACHE_NAME = 'op-sterilization-v15';
+const CACHE_NAME = 'op-sterilization-v35';
 const urlsToCache = [
     './',
     './index.html',
@@ -11,7 +11,6 @@ const urlsToCache = [
 ];
 
 self.addEventListener('install', event => {
-    self.skipWaiting();
     event.waitUntil(
         caches.open(CACHE_NAME).then(cache => {
             return Promise.allSettled(
@@ -20,11 +19,17 @@ self.addEventListener('install', event => {
                         if (response && response.ok) {
                             return cache.put(url, response);
                         }
-                    }).catch(err => console.log('キャッシュスキップ:', url))
+                    }).catch(() => console.log('キャッシュスキップ:', url))
                 )
             );
         })
     );
+});
+
+self.addEventListener('message', event => {
+    if (event.data && event.data.type === 'SKIP_WAITING') {
+        self.skipWaiting();
+    }
 });
 
 self.addEventListener('activate', event => {

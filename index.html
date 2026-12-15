@@ -2,24 +2,38 @@
 <html lang="ja">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#1e3a8a">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="manifest" href="./manifest.json">
     <link rel="apple-touch-icon" href="./icon.png">
-    <title>OP室 滅菌期限管理（v37 空画面ロック解消・完全版）</title>
+    <title>OP室 滅菌期限管理（v38 Android完全対応・バグ総修正版）</title>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/tailwindcss/2.2.19/tailwind.min.css" rel="stylesheet">
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/alpinejs/3.13.3/cdn.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js"></script>
     <style id="dynamic-page-style">@page { size: A4 landscape; margin: 7mm; }</style>
     <style>
+        html, body {
+            height: 100%;
+            margin: 0;
+            overscroll-behavior-y: contain;
+        }
         body {
             background-color: #f1f5f9;
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", sans-serif;
             -webkit-tap-highlight-color: transparent;
+            padding-top: max(4px, env(safe-area-inset-top));
+            padding-bottom: max(4px, env(safe-area-inset-bottom));
+            padding-left: max(4px, env(safe-area-inset-left));
+            padding-right: max(4px, env(safe-area-inset-right));
+            touch-action: manipulation;
         }
-        html, body { height: 100%; margin: 0; }
         #app-shell { height: 100%; }
-        .app-container { width: 100%; max-width: 100%; height: calc(100vh - 8px); height: calc(100dvh - 8px); min-height: 480px; }
+        .app-container { width: 100%; max-width: 100%; height: 100%; min-height: 0; }
+        button, label, input, select { touch-action: manipulation; }
         .table-container { flex: 1; min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch; }
         thead { position: sticky; top: 0; z-index: 30; }
         .sticky-col-1 {
@@ -59,12 +73,20 @@
         .compact-ui .loc-bar { padding-top: 3px !important; padding-bottom: 3px !important; }
         @media (max-height: 780px), (max-width: 1380px) {
             body { padding: 2px !important; }
-            .app-container { height: calc(100vh - 4px); height: calc(100dvh - 4px); border-radius: 10px !important; }
+            .app-container { height: 100%; border-radius: 10px !important; }
             .sticky-col-1 { min-width: 84px; max-width: 84px; }
             .sticky-col-2 { left: 84px; min-width: 185px; max-width: 185px; }
             .month-col-th { min-width: 62px; }
-            .data-cell-td { height: 36px; }
-            .chk-cell-td { height: 34px; }
+            .data-cell-td { height: 38px; }
+            .chk-cell-td { height: 36px; }
+        }
+        /* Androidタブレット縦向き・小型端末向け最適化 */
+        @media (max-width: 820px) {
+            .sticky-col-1, .compact-ui .sticky-col-1 { min-width: 68px; max-width: 68px; font-size: 11px !important; padding: 4px 2px !important; }
+            .sticky-col-2, .compact-ui .sticky-col-2 { left: 68px; min-width: 150px; max-width: 150px; font-size: 11.5px !important; padding: 4px !important; }
+            .month-col-th, .compact-ui .month-col-th { min-width: 62px; }
+            .data-cell-td, .compact-ui .data-cell-td { height: 42px !important; font-size: 12px !important; }
+            .chk-cell-td, .compact-ui .chk-cell-td { height: 38px !important; font-size: 11.5px !important; }
         }
         thead .sticky-col-1, thead .sticky-col-2 { z-index: 40; background-color: #e2e8f0; }
         thead tr:nth-child(2) .sticky-col-1, thead tr:nth-child(2) .sticky-col-2 { background-color: #fefce8; }
@@ -245,7 +267,7 @@
                     <div>
                         <div class="flex items-center gap-2">
                             <h1 class="text-base md:text-lg font-bold leading-tight">OP室 滅菌期限管理</h1>
-                            <span class="fs-11 bg-blue-800 text-blue-200 px-1.5 py-0.5 rounded font-semibold">v37</span>
+                            <span class="fs-11 bg-blue-800 text-blue-200 px-1.5 py-0.5 rounded font-semibold">v38</span>
                         </div>
                         <div class="flex items-center gap-2 fs-11 text-blue-200 mt-0.5">
                             <span class="inline-flex items-center gap-1 px-1.5 rounded-full font-semibold"
@@ -270,7 +292,7 @@
                         </button>
                         <label class="tap-btn text-xs md:text-sm font-bold bg-blue-600 hover:bg-blue-500 text-white px-2.5 md:px-3 py-1.5 rounded-lg shadow-sm cursor-pointer" title="複数ファイル一括同期・ホスト正本反映対応">
                             🔄 同期
-                            <input type="file" accept=".json" multiple class="hidden" @change="e => { previewSyncFiles(e.target.files); e.target.value = ''; }">
+                            <input type="file" accept=".json,application/json,text/plain,*/*" multiple class="hidden" @change="e => { previewSyncFiles(e.target.files); e.target.value = ''; }">
                         </label>
                     </div>
 
@@ -347,7 +369,7 @@
                         </div>
                         <label class="tap-btn bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-xl shadow cursor-pointer w-full">
                             📁 Excelファイルを選択
-                            <input type="file" class="hidden" accept=".xlsx, .xls" @change="e => handleFileUpload(e, 'instruments')">
+                            <input type="file" class="hidden" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,*/*" @change="e => handleFileUpload(e, 'instruments')">
                         </label>
                     </div>
 
@@ -358,7 +380,7 @@
                         </div>
                         <label class="tap-btn bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-6 rounded-xl shadow cursor-pointer w-full">
                             📁 Excelファイルを選択
-                            <input type="file" class="hidden" accept=".xlsx, .xls" @change="e => handleFileUpload(e, 'consumables')">
+                            <input type="file" class="hidden" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,*/*" @change="e => handleFileUpload(e, 'consumables')">
                         </label>
                     </div>
                 </div>
@@ -370,7 +392,7 @@
                     </div>
                     <label class="tap-btn bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-6 rounded-xl shadow cursor-pointer whitespace-nowrap">
                         📂 同期ファイルを選択
-                        <input type="file" accept=".json" multiple class="hidden" @change="e => { previewSyncFiles(e.target.files); e.target.value = ''; }">
+                        <input type="file" accept=".json,application/json,text/plain,*/*" multiple class="hidden" @change="e => { previewSyncFiles(e.target.files); e.target.value = ''; }">
                     </label>
                 </div>
 
@@ -522,7 +544,7 @@
                         <div class="flex flex-col sm:flex-row gap-2 w-full">
                             <label class="tap-btn flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-xl shadow cursor-pointer text-sm">
                                 📂 同期ファイル(.json)を読込
-                                <input type="file" accept=".json" multiple class="hidden" @change="e => { previewSyncFiles(e.target.files); e.target.value = ''; }">
+                                <input type="file" accept=".json,application/json,text/plain,*/*" multiple class="hidden" @change="e => { previewSyncFiles(e.target.files); e.target.value = ''; }">
                             </label>
                             <button @click="isSetupComplete = false" class="tap-btn flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-4 rounded-xl shadow text-sm">
                                 📁 Excel読込（初期画面へ）
@@ -705,12 +727,19 @@
                     <label class="flex items-center gap-1 font-bold text-gray-700 cursor-pointer" x-show="printConfig.target === 'current' || printConfig.target === 'all'">
                         <input type="checkbox" x-model="printConfig.hideDash" @change="refreshPrintPreview()" class="rounded"> 未入力を空白に
                     </label>
+                    <div class="flex items-center gap-1 ml-auto">
+                        <span class="font-bold text-gray-600">表示倍率:</span>
+                        <button @click="printPreviewZoom = 0.55" :class="printPreviewZoom === 0.55 ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700'" class="tap-btn px-2 py-0.5 rounded font-bold">55%</button>
+                        <button @click="printPreviewZoom = 0.75" :class="printPreviewZoom === 0.75 ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700'" class="tap-btn px-2 py-0.5 rounded font-bold">75%</button>
+                        <button @click="printPreviewZoom = 1" :class="printPreviewZoom === 1 ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700'" class="tap-btn px-2 py-0.5 rounded font-bold">100%</button>
+                    </div>
                 </div>
 
                 <!-- ライブA4紙面プレビュー領域 -->
-                <div class="flex-1 overflow-auto p-4 md:p-6 bg-gray-300">
+                <div class="flex-1 overflow-auto p-3 md:p-6 bg-gray-300">
                     <div class="print-paper"
                          :class="printConfig.orientation === 'landscape' ? 'print-paper-preview-landscape' : 'print-paper-preview-portrait'"
+                         :style="printPreviewZoom !== 1 ? `transform: scale(${printPreviewZoom}); transform-origin: top left;` : ''"
                          x-html="printPreviewHtml"></div>
                 </div>
             </div>
@@ -740,6 +769,9 @@
                         📁 Excel読込・初期セットアップ画面を開く
                     </button>
                     <div class="text-xs font-bold text-purple-800">👑 ホストPC・年度更新メンテナンス</div>
+                    <button x-show="canWebShareFiles" @click="isMenuModalOpen = false; shareSyncDataNative()" class="tap-btn bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 px-4 rounded-xl text-sm shadow-sm">
+                        📲 Android共有で提出（Quick Share / ファイル保存）
+                    </button>
                     <button @click="isMenuModalOpen = false; exportSyncData(true)" class="tap-btn bg-purple-700 hover:bg-purple-800 text-white font-bold py-2.5 px-4 rounded-xl text-sm shadow-sm">
                         👑 タブレット配布用の「ホスト正本ファイル」を出力
                     </button>
@@ -806,8 +838,11 @@
                         <strong :class="envDiag.isHttps && envDiag.manifestOk ? 'text-green-700' : 'text-red-600'" x-text="envDiag.installStatus"></strong>
                     </div>
                     <button x-show="deferredInstallPrompt" @click="triggerPwaInstall()" class="tap-btn bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-3 rounded-lg text-xs">
-                        📲 このPCにアプリとしてインストール
+                        📲 この端末にアプリとしてインストール
                     </button>
+                    <div x-show="isAndroid && !envDiag.isStandalone && !deferredInstallPrompt" class="bg-blue-50 border border-blue-200 rounded-lg p-2 text-blue-900 fs-11 leading-relaxed">
+                        💡 Androidタブレットでのインストール手順：Chrome右上の<strong>「⋮」→「ホーム画面に追加」→「インストール」</strong>を選んでください。
+                    </div>
                     <div class="grid grid-cols-3 gap-1.5 mt-1">
                         <button @click="checkManualUpdate()" class="tap-btn bg-white hover:bg-gray-100 text-blue-800 border border-blue-300 font-bold py-1.5 px-2 rounded-lg fs-11">🔍 更新確認</button>
                         <button @click="cleanupOrphanData()" class="tap-btn bg-white hover:bg-gray-100 text-green-800 border border-green-300 font-bold py-1.5 px-2 rounded-lg fs-11">🧹 不要ゴミ掃除</button>
@@ -921,6 +956,29 @@
                         ↩️ 同期を取り消す
                     </button>
                     <button @click="syncSummary.show = false" class="tap-btn bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-6 rounded-xl ml-auto shadow">OK</button>
+                </div>
+            </div>
+        </div>
+
+
+        <!-- ⚙️ 科内アラート一括設定モーダル（Android PWA互換・prompt廃止） -->
+        <div x-show="bulkAlertModal.show" x-cloak class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4" @click.self="bulkAlertModal.show = false">
+            <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 flex flex-col gap-4">
+                <h2 class="text-lg font-bold text-blue-900 border-b pb-2">⚙️ 科内アラート一括設定</h2>
+                <div class="text-sm text-gray-700">
+                    科目「<strong x-text="activeTab"></strong>」の全物品のアラート基準を一括変更します。
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-gray-600 mb-1.5">何ヶ月前にアラート（黄色）を出しますか？</label>
+                    <select x-model.number="bulkAlertModal.months" class="w-full border-2 border-yellow-300 bg-yellow-50 rounded-xl p-2.5 text-base font-bold text-yellow-900 focus:outline-none">
+                        <template x-for="m in 12" :key="'ba_' + m">
+                            <option :value="m" x-text="m + 'ヶ月前' + (m === 1 ? ' (標準)' : '')"></option>
+                        </template>
+                    </select>
+                </div>
+                <div class="flex justify-end gap-2 mt-1">
+                    <button @click="bulkAlertModal.show = false" class="tap-btn bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold py-2 px-4 rounded-xl text-sm">キャンセル</button>
+                    <button @click="confirmBulkSetDeptAlert()" class="tap-btn bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-2 px-6 rounded-xl text-sm shadow">一括適用</button>
                 </div>
             </div>
         </div>
@@ -1428,11 +1486,13 @@
                 currentYear: defaultFY,
                 currentYM: currentYM,
 
+                isAndroid: /Android/i.test(navigator.userAgent || ''),
+                canWebShareFiles: false,
                 deviceName: '',
                 continuousMode: true,
                 compactMode: (window.innerWidth <= 1380 || window.innerHeight <= 780),
                 deferredInstallPrompt: null,
-                envDiag: { isHttps: true, protocolLabel: '', viewport: '', manifestOk: true, installStatus: '確認中...' },
+                envDiag: { isHttps: true, isStandalone: false, protocolLabel: '', viewport: '', manifestOk: true, installStatus: '確認中...' },
                 lastExportAt: '',
                 lastSyncAt: '',
                 hasUnsavedExport: false,
@@ -1444,13 +1504,14 @@
                 checkDates: { instruments: {}, consumables: {} },
                 inputs: { instruments: {}, consumables: {} },
                 itemAlerts: {},
-                timestamps: { inputs: {}, checkDates: {} },
+                timestamps: { inputs: {}, checkDates: {}, itemAlerts: {} },
 
                 badgeMap: {},
                 badgeSummary: { totalAlerts: 0, totalErrors: 0 },
                 _saveTimer: null,
                 _isResetting: false,
                 _badgeTimer: null,
+                _autoCloseTimer: null,
 
                 history: [],
                 cellUndoStack: [],
@@ -1477,6 +1538,8 @@
                     hideDash: true
                 },
                 printPreviewHtml: '',
+                printPreviewZoom: (window.innerWidth < 900 ? 0.55 : (window.innerWidth < 1280 ? 0.75 : 1)),
+                bulkAlertModal: { show: false, months: 3 },
 
                 isMenuModalOpen: false,
                 storageUsageText: '-',
@@ -1676,6 +1739,37 @@
                     return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
                 },
 
+                // 月末オーバーフロー（例: 3/31 - 1ヶ月 → 3/3 になるJSバグ）を防ぐ安全な月加減算
+                addMonthsSafe(dateObj, deltaMonths) {
+                    if (!dateObj) return null;
+                    const y = dateObj.getFullYear();
+                    const m = dateObj.getMonth();
+                    const d = dateObj.getDate();
+                    const targetFirst = new Date(y, m + deltaMonths, 1);
+                    const lastDay = new Date(targetFirst.getFullYear(), targetFirst.getMonth() + 1, 0).getDate();
+                    return new Date(targetFirst.getFullYear(), targetFirst.getMonth(), Math.min(d, lastDay));
+                },
+
+                // Android Chrome / Edge / PC 共通の安全なBlobダウンロード
+                triggerBlobDownload(blob, filename) {
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = filename;
+                    a.style.display = 'none';
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    setTimeout(() => URL.revokeObjectURL(url), 15000);
+                },
+
+                cancelPadAutoClose() {
+                    if (this._autoCloseTimer) {
+                        clearTimeout(this._autoCloseTimer);
+                        this._autoCloseTimer = null;
+                    }
+                },
+
                 getBadgeCount(cat, dept, field) {
                     return this.badgeMap[`${cat}::${dept}`]?.[field] || 0;
                 },
@@ -1770,8 +1864,7 @@
                                     const due = this.getAbsoluteDueDate(cat, dept, itemObj.id, latestYM);
                                     if (due) {
                                         const threshold = this.itemAlerts[itemObj.id] || 1;
-                                        const limitDate = new Date(today);
-                                        limitDate.setMonth(today.getMonth() + threshold);
+                                        const limitDate = this.addMonthsSafe(today, threshold);
                                         if (due < today) expired++;
                                         else if (due <= limitDate) warn++;
                                     }
@@ -2033,7 +2126,7 @@
                                     <div class="ps-sub">${this.currentYear}年度（4月〜翌3月） / 登録物品数: ${items.length}件</div>
                                 </div>
                                 <div style="display:flex;align-items:flex-end;">
-                                    <div class="ps-meta">印刷日: ${todayStr}<br>${this.deviceName ? '端末: ' + this.escapeHtml(this.deviceName) : 'OP室滅菌管理 v37'}</div>
+                                    <div class="ps-meta">印刷日: ${todayStr}<br>${this.deviceName ? '端末: ' + this.escapeHtml(this.deviceName) : 'OP室滅菌管理 v38'}</div>
                                     ${this.buildSignBoxHtml()}
                                 </div>
                             </div>
@@ -2202,6 +2295,7 @@
                         else if (this.syncPreview.show) this.syncPreview.show = false;
                         else if (this.syncSummary.show) this.syncSummary.show = false;
                         else if (this.deptModal.show) this.deptModal.show = false;
+                        else if (this.bulkAlertModal.show) this.bulkAlertModal.show = false;
                     } else if (!inInput && e.key === '/' && this.isSetupComplete && !this.isPadOpen) {
                         e.preventDefault();
                         this.$refs.searchInput?.focus();
@@ -2218,7 +2312,7 @@
 
                 registerServiceWorker() {
                     if (!('serviceWorker' in navigator)) return;
-                    navigator.serviceWorker.register('./sw.js?v=37').then(reg => {
+                    navigator.serviceWorker.register('./sw.js?v=38').then(reg => {
                         this.swRegistration = reg;
                         if (reg.active) this.swReady = true;
                         if (reg.waiting) { this.waitingWorker = reg.waiting; this.updateAvailable = true; }
@@ -2253,7 +2347,7 @@
                         try {
                             await this.swRegistration.update();
                             setTimeout(() => {
-                                if (!this.updateAvailable) this.showToast('✅ 現在すでに最新版（v37）です');
+                                if (!this.updateAvailable) this.showToast('✅ 現在すでに最新版（v38）です');
                             }, 800);
                         } catch (e) { this.showToast('確認に失敗しました', 'error'); }
                     }
@@ -2278,7 +2372,10 @@
                         const container = this.$refs.tableContainer;
                         const th = document.getElementById('col_head_' + this.currentYM);
                         if (container && th) {
-                            container.scrollTo({ left: Math.max(0, th.offsetLeft - 420), behavior: 'smooth' });
+                            const c1 = container.querySelector('.sticky-col-1');
+                            const c2 = container.querySelector('.sticky-col-2');
+                            const stickyW = (c1?.offsetWidth || 90) + (c2?.offsetWidth || 180);
+                            container.scrollTo({ left: Math.max(0, th.offsetLeft - stickyW - 36), behavior: 'smooth' });
                         }
                     });
                 },
@@ -2302,6 +2399,7 @@
 
                     this.envDiag = {
                         isHttps,
+                        isStandalone,
                         protocolLabel: proto === 'file:' ? 'file:// (ローカル直開き)' : proto.replace(':', '').toUpperCase(),
                         viewport: `${window.innerWidth}×${window.innerHeight}px`,
                         manifestOk,
@@ -2325,6 +2423,12 @@
 
                 initApp() {
                     window.__OP_APP_BOOTED__ = true;
+                    const bootBanner = document.getElementById('boot-error-banner');
+                    if (bootBanner) bootBanner.style.display = 'none';
+                    try {
+                        const testFile = new File(['{}'], 'test.json', { type: 'application/json' });
+                        this.canWebShareFiles = Boolean(navigator.canShare && navigator.canShare({ files: [testFile] }));
+                    } catch (e) { this.canWebShareFiles = false; }
                     window.addEventListener('online', () => { this.isOnline = true; });
                     window.addEventListener('offline', () => { this.isOnline = false; });
                     window.addEventListener('resize', () => {
@@ -2367,7 +2471,8 @@
                                 this.inputs = JSON.parse(localStorage.getItem('op_inputs_v4') || '{"instruments":{},"consumables":{}}');
                                 this.checkDates = JSON.parse(localStorage.getItem('op_check_dates_v4') || '{"instruments":{},"consumables":{}}');
                                 this.itemAlerts = JSON.parse(localStorage.getItem('op_item_alerts_v4') || '{}');
-                                this.timestamps = JSON.parse(localStorage.getItem('op_timestamps_v15') || '{"inputs":{},"checkDates":{}}');
+                                const rawTs = JSON.parse(localStorage.getItem('op_timestamps_v15') || '{}');
+                                this.timestamps = { inputs: rawTs.inputs || {}, checkDates: rawTs.checkDates || {}, itemAlerts: rawTs.itemAlerts || {} };
                                 this.isSetupComplete = true;
                             } else {
                                 // 空のマスターが残っていた場合は自動で消去して初期セットアップ画面へ戻す
@@ -2399,7 +2504,7 @@
                     this.offlineCacheCount = 0;
                     if ('caches' in window) {
                         try {
-                            const cache = await caches.open('op-sterilization-v37');
+                            const cache = await caches.open('op-sterilization-v38');
                             const keys = await cache.keys();
                             this.offlineCacheCount = keys.length;
                         } catch (e) {}
@@ -2411,7 +2516,7 @@
                 exportSyncData(isMasterPack = false) {
                     this.flushPersist();
                     const syncData = {
-                        version: 37,
+                        version: 38,
                         isMasterPack: Boolean(isMasterPack),
                         deviceName: this.deviceName || (isMasterPack ? 'ホストPC' : '未設定端末'),
                         categories: this.categories,
@@ -2421,23 +2526,54 @@
                         timestamps: this.timestamps,
                         timestamp: new Date().toISOString()
                     };
-                    const blob = new Blob([JSON.stringify(syncData)], { type: 'application/json' });
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = url;
                     const d = new Date();
                     const ds = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}_${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
                     const safeDev = (this.deviceName || '').replace(/[\\/:*?"<>|\s]/g, '');
-                    a.download = isMasterPack
+                    const filename = isMasterPack
                         ? `OP管理_ホスト正本_${ds}.json`
                         : `OP管理_${safeDev ? safeDev + '_' : ''}${ds}.json`;
-                    a.click();
-                    URL.revokeObjectURL(url);
+                    const blob = new Blob([JSON.stringify(syncData)], { type: 'application/json' });
+                    this.triggerBlobDownload(blob, filename);
 
                     this.lastExportAt = this.formatNowStr();
                     this.hasUnsavedExport = false;
                     this.saveSettings();
                     this.showToast(isMasterPack ? '👑 タブレット配布用のホスト正本ファイルを出力しました' : '📤 同期用データを保存しました');
+                },
+
+                async shareSyncDataNative() {
+                    this.flushPersist();
+                    const syncData = {
+                        version: 38,
+                        isMasterPack: false,
+                        deviceName: this.deviceName || 'Androidタブレット',
+                        categories: this.categories,
+                        inputs: this.inputs,
+                        checkDates: this.checkDates,
+                        itemAlerts: this.itemAlerts,
+                        timestamps: this.timestamps,
+                        timestamp: new Date().toISOString()
+                    };
+                    const d = new Date();
+                    const ds = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}_${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
+                    const safeDev = (this.deviceName || 'Android').replace(/[\\/:*?"<>|\s]/g, '');
+                    const filename = `OP管理_${safeDev}_${ds}.json`;
+                    try {
+                        const file = new File([JSON.stringify(syncData)], filename, { type: 'application/json' });
+                        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                            await navigator.share({ title: 'OP室 滅菌期限管理 同期データ', files: [file] });
+                            this.lastExportAt = this.formatNowStr();
+                            this.hasUnsavedExport = false;
+                            this.saveSettings();
+                            this.showToast('📲 同期データを共有しました');
+                        } else {
+                            this.exportSyncData(false);
+                        }
+                    } catch (err) {
+                        if (err && err.name !== 'AbortError') {
+                            this.exportSyncData(false);
+                        }
+                    }
                 },
 
                 simulateMerge(parsedList, applyToLive = false) {
@@ -2559,7 +2695,19 @@
                         });
 
                         if (syncData.itemAlerts) {
-                            Object.keys(syncData.itemAlerts).forEach(id => { targetAlerts[id] = syncData.itemAlerts[id]; });
+                            if (!targetTs.itemAlerts) targetTs.itemAlerts = {};
+                            const incAlertTsMap = syncData.timestamps?.itemAlerts || {};
+                            Object.keys(syncData.itemAlerts).forEach(id => {
+                                const incVal = syncData.itemAlerts[id];
+                                const incTs = incAlertTsMap[id] || 0;
+                                const locTs = targetTs.itemAlerts[id] || 0;
+                                if (incTs > 0 && incTs >= locTs) {
+                                    targetAlerts[id] = incVal;
+                                    targetTs.itemAlerts[id] = incTs;
+                                } else if (incTs === 0 && locTs === 0 && (targetAlerts[id] === undefined || incVal !== 1)) {
+                                    targetAlerts[id] = incVal;
+                                }
+                            });
                         }
                     });
                     return { addedItems, updatedMeta, updatedCells, updatedChecks, conflicts };
@@ -2631,7 +2779,7 @@
                         this.inputs = src.inputs || { instruments: {}, consumables: {} };
                         this.checkDates = src.checkDates || { instruments: {}, consumables: {} };
                         this.itemAlerts = src.itemAlerts || {};
-                        this.timestamps = src.timestamps || { inputs: {}, checkDates: {} };
+                        const st = src.timestamps || {}; this.timestamps = { inputs: st.inputs || {}, checkDates: st.checkDates || {}, itemAlerts: st.itemAlerts || {} };
                     } else {
                         stats = this.simulateMerge(this.syncPreview.parsedList, true);
                         this.categories = JSON.parse(JSON.stringify(this.categories));
@@ -2687,7 +2835,7 @@
                     this.inputs = { instruments: {}, consumables: {} };
                     this.checkDates = { instruments: {}, consumables: {} };
                     this.itemAlerts = {};
-                    this.timestamps = { inputs: {}, checkDates: {} };
+                    this.timestamps = { inputs: {}, checkDates: {}, itemAlerts: {} };
                     this.isSetupComplete = false;
                     ['op_master_data_v4', 'op_inputs_v4', 'op_check_dates_v4', 'op_item_alerts_v4', 'op_timestamps_v15'].forEach(k => localStorage.removeItem(k));
                     this.hasUnsavedExport = false;
@@ -2794,18 +2942,35 @@
 
                 bulkSetDeptAlert() {
                     if (!this.activeCat || !this.activeTab) return;
-                    const ans = prompt(`「${this.activeTab}」の全物品のアラート基準を何ヶ月前に設定しますか？（1〜12）`, '3');
-                    if (ans === null) return;
-                    const m = parseInt(ans, 10);
-                    if (isNaN(m) || m < 1 || m > 12) { this.showToast('⚠️ 1〜12の数字を入力してください', 'warn'); return; }
-                    const items = this.categories[this.activeCat][this.activeTab] || [];
-                    items.forEach(item => { this.itemAlerts[item.id] = m; });
-                    this.schedulePersist(true);
-                    this.showToast(`⚙️ 全${items.length}件を${m}ヶ月前アラートに設定しました`);
+                    this.bulkAlertModal = { show: true, months: 3 };
                 },
 
-                buildStyledDeptSheet(workbook, cat, dept) {
-                    const sheetName = ((cat === 'instruments' ? '器_' : '消_') + dept.replace(/[\\/?*[\]:]/g, '')).substring(0, 31);
+                confirmBulkSetDeptAlert() {
+                    const m = parseInt(this.bulkAlertModal.months, 10);
+                    if (isNaN(m) || m < 1 || m > 12) return;
+                    const items = this.categories[this.activeCat]?.[this.activeTab] || [];
+                    if (!this.timestamps.itemAlerts) this.timestamps.itemAlerts = {};
+                    const nowTs = Date.now();
+                    items.forEach(item => {
+                        this.itemAlerts[item.id] = m;
+                        this.timestamps.itemAlerts[item.id] = nowTs;
+                    });
+                    this.bulkAlertModal.show = false;
+                    this.schedulePersist(true);
+                    this.showToast(`⚙️ 「${this.activeTab}」全${items.length}件を${m}ヶ月前アラートに設定しました`);
+                },
+
+                buildStyledDeptSheet(workbook, cat, dept, usedNames = null) {
+                    let baseName = ((cat === 'instruments' ? '器_' : '消_') + dept.replace(/[\\/?*[\]:]/g, '')).substring(0, 31) || 'シート';
+                    let sheetName = baseName;
+                    if (usedNames) {
+                        let seq = 2;
+                        while (usedNames.has(sheetName)) {
+                            const suf = `_${seq++}`;
+                            sheetName = baseName.substring(0, 31 - suf.length) + suf;
+                        }
+                        usedNames.add(sheetName);
+                    }
                     const ws = workbook.addWorksheet(sheetName);
                     const hRow = ws.addRow(['場所', '物品名', 'メモ', ...this.displayMonths.map(ym => this.formatMonthHeader(ym))]);
                     hRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
@@ -2855,10 +3020,7 @@
                 async downloadExcelJSWorkbook(wb, filename) {
                     const buffer = await wb.xlsx.writeBuffer();
                     const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = url; a.download = filename; a.click();
-                    URL.revokeObjectURL(url);
+                    this.triggerBlobDownload(blob, filename);
                 },
 
                 async exportCurrentDeptToExcel() {
@@ -2883,7 +3045,8 @@
                     try {
                         const wb = new ExcelJS.Workbook();
                         let count = 0;
-                        ['instruments', 'consumables'].forEach(cat => Object.keys(this.categories[cat] || {}).forEach(dept => { this.buildStyledDeptSheet(wb, cat, dept); count++; }));
+                        const usedNames = new Set();
+                        ['instruments', 'consumables'].forEach(cat => Object.keys(this.categories[cat] || {}).forEach(dept => { this.buildStyledDeptSheet(wb, cat, dept, usedNames); count++; }));
                         if (count === 0) return;
                         await this.downloadExcelJSWorkbook(wb, `OP室_全科期限管理_${this.currentYear}年度.xlsx`);
                         this.showToast(`📚 全${count}科のカラーExcelを一括出力しました`);
@@ -2927,6 +3090,8 @@
                 saveItemAlert() {
                     if (this.alertModalItem) {
                         this.itemAlerts[this.alertModalItem.id] = this.alertModalMonths;
+                        if (!this.timestamps.itemAlerts) this.timestamps.itemAlerts = {};
+                        this.timestamps.itemAlerts[this.alertModalItem.id] = Date.now();
                         const newMemo = this.alertModalMemo.trim();
                         if ((this.alertModalItem.memo || '') !== newMemo) {
                             this.alertModalItem.memo = newMemo;
@@ -3115,6 +3280,11 @@
                             if (items.length > 0) extractedData[sheetName] = items;
                         });
 
+                        if (Object.keys(extractedData).length === 0) {
+                            event.target.value = '';
+                            this.showToast('⚠️ 読み込める科目・物品データが見つかりませんでした（シート形式をご確認ください）', 'warn');
+                            return;
+                        }
                         this.categories[categoryKey] = extractedData;
                         this.activeCat = categoryKey;
                         this.activeTab = Object.keys(extractedData)[0] || '';
@@ -3140,6 +3310,7 @@
                 },
 
                 stepPadRow(delta, silentEnd = false) {
+                    this.cancelPadAutoClose();
                     if (!this.padTarget || this.padTarget.type !== 'item') return false;
                     const rows = this.filteredItems;
                     const nextIdx = rows.findIndex(r => r.item.id === this.padTarget.item.id) + delta;
@@ -3154,9 +3325,10 @@
                 },
 
                 applyRelativeMonths(monthsToAdd) {
+                    this.cancelPadAutoClose();
                     if (!this.padTarget || this.padTarget.type !== 'item') return;
                     const base = this.getCheckDateObj(this.padTarget.cat, this.padTarget.dept, this.padTarget.month) || new Date();
-                    const d = new Date(base.getFullYear(), base.getMonth() + monthsToAdd, base.getDate());
+                    const d = this.addMonthsSafe(base, monthsToAdd);
                     const formatted = monthsToAdd >= 12
                         ? `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`
                         : `${d.getMonth() + 1}/${d.getDate()}`;
@@ -3179,6 +3351,8 @@
                 },
 
                 saveAndAutoFill(value) {
+                    this.cancelPadAutoClose();
+                    if (!this.padTarget) return;
                     const { type, cat, dept, item, month: ym } = this.padTarget;
                     if (type === 'check') { this.setCheckDateVal(cat, dept, ym, value); this.isPadOpen = false; return; }
 
@@ -3187,16 +3361,16 @@
 
                     if (value !== '➡' && value !== '→' && value !== '') {
                         const [cy, cm] = ym.split('-');
-                        const baseDate = new Date(parseInt(cy, 10), parseInt(cm, 10) - 1, 1);
+                        const colBase = new Date(parseInt(cy, 10), parseInt(cm, 10) - 1, 1);
+                        const baseDate = this.getCheckDateObj(cat, dept, ym) || colBase;
                         const dueDate = this.parseSmartDate(value, baseDate);
-                        const oneYearLater = new Date(baseDate);
-                        oneYearLater.setFullYear(oneYearLater.getFullYear() + 1);
+                        const oneYearLater = this.addMonthsSafe(baseDate, 12);
 
                         let after = false;
                         for (let m of this.displayMonths) {
                             if (after) {
                                 const cv = this.getInputVal(cat, dept, item.id, m);
-                                if (dueDate && dueDate >= oneYearLater) {
+                                if (dueDate && oneYearLater && dueDate >= oneYearLater) {
                                     if (cv !== '' && cv !== '➡' && cv !== '→') break;
                                     this.setInputVal(cat, dept, item.id, m, '➡');
                                 } else {
@@ -3211,6 +3385,7 @@
                 },
 
                 openPad(type, cat, dept, itemObj, ym, fromDashboard = false) {
+                    this.cancelPadAutoClose();
                     if (this.isEditMode && !fromDashboard) return;
                     this.padTarget = { type, cat, dept, item: itemObj, month: ym, fromDashboard };
                     this.padMemo = itemObj?.memo || '';
@@ -3238,37 +3413,49 @@
                 },
 
                 applyCalendarDate() {
+                    this.cancelPadAutoClose();
                     if (!this.calendarDate) return;
                     const p = this.calendarDate.split('-');
                     if (p.length === 3) this.saveAndAutoFill(`${p[0]}/${parseInt(p[1], 10)}/${parseInt(p[2], 10)}`);
                 },
                 selectMonth(m) {
+                    this.cancelPadAutoClose();
                     this.selectedMonth = m;
                     if (this.selectedDay && this.selectedDay > this.maxDayForSelectedMonth) this.selectedDay = null;
                     this.calendarDate = '';
                     this.checkAutoClose();
                 },
                 selectDay(d) {
+                    this.cancelPadAutoClose();
                     if (d > this.maxDayForSelectedMonth) return;
                     this.selectedDay = d;
                     this.calendarDate = '';
                     this.checkAutoClose();
                 },
                 checkAutoClose() {
-                    if (this.selectedMonth !== null && this.selectedDay !== null && !this.calendarDate) setTimeout(() => this.closePadSave(), 140);
+                    this.cancelPadAutoClose();
+                    if (this.selectedMonth !== null && this.selectedDay !== null && !this.calendarDate) {
+                        this._autoCloseTimer = setTimeout(() => {
+                            this._autoCloseTimer = null;
+                            if (this.isPadOpen) this.closePadSave();
+                        }, 150);
+                    }
                 },
                 setArrow() {
+                    this.cancelPadAutoClose();
                     const { cat, dept, item, month: ym } = this.padTarget;
                     this.recordSingleItemUndo(cat, dept, item.id);
                     this.setInputVal(cat, dept, item.id, ym, '➡');
                     this.advanceOrClosePad();
                 },
                 clearSingleCell() {
+                    this.cancelPadAutoClose();
                     const { type, cat, dept, item, month: ym } = this.padTarget;
                     if (type === 'check') { this.setCheckDateVal(cat, dept, ym, ''); this.isPadOpen = false; }
                     else { this.recordSingleItemUndo(cat, dept, item.id); this.setInputVal(cat, dept, item.id, ym, ''); this.advanceOrClosePad(); }
                 },
                 clearAllRightCells() {
+                    this.cancelPadAutoClose();
                     const { type, cat, dept, item, month: ym } = this.padTarget;
                     if (type === 'check') { this.setCheckDateVal(cat, dept, ym, ''); this.isPadOpen = false; return; }
                     this.recordSingleItemUndo(cat, dept, item.id);
@@ -3285,10 +3472,11 @@
                     this.advanceOrClosePad();
                 },
                 closePadSave() {
+                    this.cancelPadAutoClose();
                     if (!this.selectedMonth || !this.selectedDay) return;
                     this.saveAndAutoFill(this.selectedYear ? `${this.selectedYear}/${this.selectedMonth}/${this.selectedDay}` : `${this.selectedMonth}/${this.selectedDay}`);
                 },
-                closePadCancel() { this.isPadOpen = false; },
+                closePadCancel() { this.cancelPadAutoClose(); this.isPadOpen = false; },
 
                 getAbsoluteDueDate(cat, dept, itemId, ym) {
                     const val = this.getInputVal(cat, dept, itemId, ym);
@@ -3310,9 +3498,9 @@
                     return this.parseSmartDate(actualStr, checkDate);
                 },
 
-                parseSmartDate(dateStr, baseDateObj) {
+                parseSmartDate(dateStr, baseDateObj, isCheckDate = false) {
                     if (!dateStr) return null;
-                    const parts = dateStr.split('/');
+                    const parts = String(dateStr).split('/');
                     let y, m, d;
                     if (parts.length === 3) {
                         y = parseInt(parts[0], 10); m = parseInt(parts[1], 10) - 1; d = parseInt(parts[2], 10);
@@ -3320,16 +3508,27 @@
                     } else if (parts.length === 2) {
                         m = parseInt(parts[0], 10) - 1; d = parseInt(parts[1], 10);
                         y = baseDateObj ? baseDateObj.getFullYear() : new Date().getFullYear();
-                        if (baseDateObj && (m - baseDateObj.getMonth()) < -2) y += 1;
+                        if (baseDateObj) {
+                            const diff = m - baseDateObj.getMonth();
+                            if (isCheckDate) {
+                                // 確認日は列の年月付近を基準（12月列の1月確認は翌年、1月列の12月確認は前年）
+                                if (diff < -6) y += 1;
+                                else if (diff > 6) y -= 1;
+                            } else {
+                                if (diff < -2) y += 1;
+                            }
+                        }
                     } else return null;
-                    return new Date(y, m, d);
+                    if (isNaN(y) || isNaN(m) || isNaN(d) || m < 0 || m > 11 || d < 1) return null;
+                    const maxD = new Date(y, m + 1, 0).getDate();
+                    return new Date(y, m, Math.min(d, maxD));
                 },
 
                 getCheckDateObj(cat, dept, ym) {
                     const s = this.getCheckDate(cat, dept, ym);
                     if (!s) return null;
                     const [cy, cm] = ym.split('-');
-                    return this.parseSmartDate(s, new Date(parseInt(cy, 10), parseInt(cm, 10) - 1, 1));
+                    return this.parseSmartDate(s, new Date(parseInt(cy, 10), parseInt(cm, 10) - 1, 1), true);
                 },
 
                 isExpiredCell(cat, dept, itemId, ym) {
@@ -3340,9 +3539,8 @@
                 isAlert(cat, dept, itemId, ym) {
                     const chk = this.getCheckDateObj(cat, dept, ym), due = this.getAbsoluteDueDate(cat, dept, itemId, ym);
                     if (!chk || !due) return false;
-                    const alertDate = new Date(due);
-                    alertDate.setMonth(alertDate.getMonth() - (this.itemAlerts[itemId] || 1));
-                    return alertDate <= chk;
+                    const alertDate = this.addMonthsSafe(due, -(this.itemAlerts[itemId] || 1));
+                    return Boolean(alertDate && alertDate <= chk);
                 },
 
                 getChronologicalErrorDetail(cat, dept, itemId, ym) {
@@ -3415,7 +3613,7 @@
                                 }
 
                                 const threshold = this.itemAlerts[itemId] || 1;
-                                const limitDate = new Date(today); limitDate.setMonth(today.getMonth() + threshold);
+                                const limitDate = this.addMonthsSafe(today, threshold);
                                 const itemInputs = this.inputs?.[cat]?.[dept]?.[itemId] || {};
                                 const allYMs = Object.keys(itemInputs).sort();
                                 let latestYM = null;
@@ -3447,13 +3645,23 @@
                                     });
                                 }
 
+                                // 同じ滅菌期限が連続して居座っている最古の月まで遡る（➡継続でも手打ちでも正確に滞留を検知）
                                 let originYM = latestYM;
-                                for (let i = allYMs.length - 1; i >= 0; i--) {
-                                    const v = itemInputs[allYMs[i]];
-                                    if (v && v !== '→' && v !== '➡') { originYM = allYMs[i]; break; }
+                                const latestDueTs = due.getTime();
+                                const latestIdx = allYMs.indexOf(latestYM);
+                                for (let i = latestIdx; i >= 0; i--) {
+                                    const ymKey = allYMs[i];
+                                    const v = itemInputs[ymKey];
+                                    if (!v) continue;
+                                    const dObj = this.getAbsoluteDueDate(cat, dept, itemId, ymKey);
+                                    if (dObj && dObj.getTime() === latestDueTs) {
+                                        originYM = ymKey;
+                                    } else {
+                                        break;
+                                    }
                                 }
                                 const [oy, om] = originYM.split('-');
-                                const idleMonths = (today.getFullYear() - parseInt(oy, 10)) * 12 + ((today.getMonth() + 1) - parseInt(om, 10));
+                                const idleMonths = Math.max(0, (today.getFullYear() - parseInt(oy, 10)) * 12 + ((today.getMonth() + 1) - parseInt(om, 10)));
                                 if (idleMonths >= this.idleThresholdMonths) {
                                     deptIdle++;
                                     this.idleList.push({
@@ -3517,7 +3725,7 @@
                     var el = document.getElementById('boot-error-banner');
                     if (el) el.style.display = 'block';
                 }
-            }, 3500);
+            }, 5500);
         });
     </script>
 </body>

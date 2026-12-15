@@ -1,4 +1,4 @@
-const CACHE_NAME = 'op-sterilization-v37';
+const CACHE_NAME = 'op-sterilization-v38';
 const urlsToCache = [
     './',
     './index.html',
@@ -15,8 +15,8 @@ self.addEventListener('install', event => {
         caches.open(CACHE_NAME).then(cache => {
             return Promise.allSettled(
                 urlsToCache.map(url =>
-                    fetch(url).then(response => {
-                        if (response && response.ok) {
+                    fetch(url, { cache: 'reload' }).then(response => {
+                        if (response && (response.ok || response.type === 'opaque')) {
                             return cache.put(url, response);
                         }
                     }).catch(() => console.log('キャッシュスキップ:', url))
@@ -62,7 +62,7 @@ self.addEventListener('fetch', event => {
             }
 
             return fetch(event.request).then(networkResponse => {
-                if (networkResponse && networkResponse.status === 200) {
+                if (networkResponse && (networkResponse.status === 200 || networkResponse.type === 'opaque')) {
                     const responseToCache = networkResponse.clone();
                     caches.open(CACHE_NAME).then(cache => cache.put(event.request, responseToCache));
                 }

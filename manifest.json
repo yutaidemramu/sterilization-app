@@ -1,15 +1,25 @@
 {
-  "name": "滅菌期限管理システム",
-  "short_name": "期限管理",
+  "name": "OP室 滅菌期限管理",
+  "short_name": "OP滅菌管理",
+  "description": "手術室 器械・消耗品の滅菌期限管理＆ローカル同期アプリ",
   "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#ffffff",
+  "orientation": "any",
+  "background_color": "#f1f5f9",
   "theme_color": "#1e3a8a",
   "icons": [
     {
       "src": "./icon.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any maskable"
     }
   ]
 }

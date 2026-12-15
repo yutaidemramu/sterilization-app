@@ -1,4 +1,4 @@
-const CACHE_NAME = 'op-sterilization-v36';
+const CACHE_NAME = 'op-sterilization-v37';
 const urlsToCache = [
     './',
     './index.html',

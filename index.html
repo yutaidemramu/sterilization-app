@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="manifest" href="./manifest.json">
     <link rel="apple-touch-icon" href="./icon.png">
-    <title>OP室 滅菌期限管理（v36 ノートPC最適化・完全版）</title>
+    <title>OP室 滅菌期限管理（v37 空画面ロック解消・完全版）</title>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/tailwindcss/2.2.19/tailwind.min.css" rel="stylesheet">
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/alpinejs/3.13.3/cdn.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -245,7 +245,7 @@
                     <div>
                         <div class="flex items-center gap-2">
                             <h1 class="text-base md:text-lg font-bold leading-tight">OP室 滅菌期限管理</h1>
-                            <span class="fs-11 bg-blue-800 text-blue-200 px-1.5 py-0.5 rounded font-semibold">v36</span>
+                            <span class="fs-11 bg-blue-800 text-blue-200 px-1.5 py-0.5 rounded font-semibold">v37</span>
                         </div>
                         <div class="flex items-center gap-2 fs-11 text-blue-200 mt-0.5">
                             <span class="inline-flex items-center gap-1 px-1.5 rounded-full font-semibold"
@@ -511,8 +511,28 @@
                     </div>
                 </div>
 
+                <!-- データ0件（未読み込み）時の即時案内カード -->
+                <div x-show="!hasMasterData()" x-cloak class="flex-1 flex flex-col items-center justify-center p-6 text-center bg-gray-50">
+                    <div class="bg-white border-2 border-blue-200 rounded-2xl p-6 max-w-lg w-full shadow-md flex flex-col items-center gap-4">
+                        <div class="text-4xl">📭</div>
+                        <h3 class="text-lg font-bold text-gray-800">この端末にはまだ滅菌物データが読み込まれていません</h3>
+                        <p class="text-xs text-gray-600 leading-relaxed">
+                            データは端末ごとに保存されます。デスクトップPCから出力した同期ファイル（.json）を読み込むか、Excelファイルを読み込んでください。
+                        </p>
+                        <div class="flex flex-col sm:flex-row gap-2 w-full">
+                            <label class="tap-btn flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-xl shadow cursor-pointer text-sm">
+                                📂 同期ファイル(.json)を読込
+                                <input type="file" accept=".json" multiple class="hidden" @change="e => { previewSyncFiles(e.target.files); e.target.value = ''; }">
+                            </label>
+                            <button @click="isSetupComplete = false" class="tap-btn flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-4 rounded-xl shadow text-sm">
+                                📁 Excel読込（初期画面へ）
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- メインテーブル -->
-                <div class="table-container" x-ref="tableContainer">
+                <div class="table-container" x-ref="tableContainer" x-show="hasMasterData()">
                     <table class="min-w-full border-collapse border border-gray-300 text-center whitespace-nowrap">
                         <thead class="bg-gray-200 text-xs md:text-sm">
                             <tr>
@@ -716,6 +736,9 @@
 
                 <!-- ホストPC向け：配布用正本出力＆年度引継 -->
                 <div class="flex flex-col gap-2">
+                    <button @click="isMenuModalOpen = false; isSetupComplete = false" class="tap-btn bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-300 font-bold py-2 px-4 rounded-xl text-xs md:text-sm">
+                        📁 Excel読込・初期セットアップ画面を開く
+                    </button>
                     <div class="text-xs font-bold text-purple-800">👑 ホストPC・年度更新メンテナンス</div>
                     <button @click="isMenuModalOpen = false; exportSyncData(true)" class="tap-btn bg-purple-700 hover:bg-purple-800 text-white font-bold py-2.5 px-4 rounded-xl text-sm shadow-sm">
                         👑 タブレット配布用の「ホスト正本ファイル」を出力
@@ -1426,6 +1449,7 @@
                 badgeMap: {},
                 badgeSummary: { totalAlerts: 0, totalErrors: 0 },
                 _saveTimer: null,
+                _isResetting: false,
                 _badgeTimer: null,
 
                 history: [],
@@ -1682,15 +1706,25 @@
                     this.scheduleRecalcBadges();
                 },
 
+                hasMasterData() {
+                    const ic = Object.keys(this.categories?.instruments || {}).length;
+                    const cc = Object.keys(this.categories?.consumables || {}).length;
+                    return (ic + cc) > 0;
+                },
+
                 flushPersist() {
                     clearTimeout(this._saveTimer);
+                    if (this._isResetting) return;
                     try {
-                        localStorage.setItem('op_master_data_v4', JSON.stringify(this.categories));
-                        localStorage.setItem('op_inputs_v4', JSON.stringify(this.inputs));
-                        localStorage.setItem('op_check_dates_v4', JSON.stringify(this.checkDates));
-                        localStorage.setItem('op_item_alerts_v4', JSON.stringify(this.itemAlerts));
-                        localStorage.setItem('op_timestamps_v15', JSON.stringify(this.timestamps));
                         this.saveSettings();
+                        if (!this.isSetupComplete && !this.hasMasterData()) return;
+                        if (this.hasMasterData()) {
+                            localStorage.setItem('op_master_data_v4', JSON.stringify(this.categories));
+                            localStorage.setItem('op_inputs_v4', JSON.stringify(this.inputs));
+                            localStorage.setItem('op_check_dates_v4', JSON.stringify(this.checkDates));
+                            localStorage.setItem('op_item_alerts_v4', JSON.stringify(this.itemAlerts));
+                            localStorage.setItem('op_timestamps_v15', JSON.stringify(this.timestamps));
+                        }
                     } catch (e) {
                         this.showToast('❌ 端末の保存容量がいっぱいです', 'error');
                     }
@@ -1999,7 +2033,7 @@
                                     <div class="ps-sub">${this.currentYear}年度（4月〜翌3月） / 登録物品数: ${items.length}件</div>
                                 </div>
                                 <div style="display:flex;align-items:flex-end;">
-                                    <div class="ps-meta">印刷日: ${todayStr}<br>${this.deviceName ? '端末: ' + this.escapeHtml(this.deviceName) : 'OP室滅菌管理 v36'}</div>
+                                    <div class="ps-meta">印刷日: ${todayStr}<br>${this.deviceName ? '端末: ' + this.escapeHtml(this.deviceName) : 'OP室滅菌管理 v37'}</div>
                                     ${this.buildSignBoxHtml()}
                                 </div>
                             </div>
@@ -2184,7 +2218,7 @@
 
                 registerServiceWorker() {
                     if (!('serviceWorker' in navigator)) return;
-                    navigator.serviceWorker.register('./sw.js?v=36').then(reg => {
+                    navigator.serviceWorker.register('./sw.js?v=37').then(reg => {
                         this.swRegistration = reg;
                         if (reg.active) this.swReady = true;
                         if (reg.waiting) { this.waitingWorker = reg.waiting; this.updateAvailable = true; }
@@ -2219,7 +2253,7 @@
                         try {
                             await this.swRegistration.update();
                             setTimeout(() => {
-                                if (!this.updateAvailable) this.showToast('✅ 現在すでに最新版（v36）です');
+                                if (!this.updateAvailable) this.showToast('✅ 現在すでに最新版（v37）です');
                             }, 800);
                         } catch (e) { this.showToast('確認に失敗しました', 'error'); }
                     }
@@ -2325,12 +2359,21 @@
                     const v4Master = localStorage.getItem('op_master_data_v4');
                     if (v4Master) {
                         try {
-                            this.categories = JSON.parse(v4Master);
-                            this.inputs = JSON.parse(localStorage.getItem('op_inputs_v4') || '{"instruments":{},"consumables":{}}');
-                            this.checkDates = JSON.parse(localStorage.getItem('op_check_dates_v4') || '{"instruments":{},"consumables":{}}');
-                            this.itemAlerts = JSON.parse(localStorage.getItem('op_item_alerts_v4') || '{}');
-                            this.timestamps = JSON.parse(localStorage.getItem('op_timestamps_v15') || '{"inputs":{},"checkDates":{}}');
-                            this.isSetupComplete = true;
+                            const parsed = JSON.parse(v4Master);
+                            const inst = parsed?.instruments || {};
+                            const cons = parsed?.consumables || {};
+                            if (Object.keys(inst).length > 0 || Object.keys(cons).length > 0) {
+                                this.categories = { instruments: inst, consumables: cons };
+                                this.inputs = JSON.parse(localStorage.getItem('op_inputs_v4') || '{"instruments":{},"consumables":{}}');
+                                this.checkDates = JSON.parse(localStorage.getItem('op_check_dates_v4') || '{"instruments":{},"consumables":{}}');
+                                this.itemAlerts = JSON.parse(localStorage.getItem('op_item_alerts_v4') || '{}');
+                                this.timestamps = JSON.parse(localStorage.getItem('op_timestamps_v15') || '{"inputs":{},"checkDates":{}}');
+                                this.isSetupComplete = true;
+                            } else {
+                                // 空のマスターが残っていた場合は自動で消去して初期セットアップ画面へ戻す
+                                localStorage.removeItem('op_master_data_v4');
+                                this.isSetupComplete = false;
+                            }
                         } catch (e) { console.error('復元エラー:', e); }
                     }
 
@@ -2356,7 +2399,7 @@
                     this.offlineCacheCount = 0;
                     if ('caches' in window) {
                         try {
-                            const cache = await caches.open('op-sterilization-v36');
+                            const cache = await caches.open('op-sterilization-v37');
                             const keys = await cache.keys();
                             this.offlineCacheCount = keys.length;
                         } catch (e) {}
@@ -2368,7 +2411,7 @@
                 exportSyncData(isMasterPack = false) {
                     this.flushPersist();
                     const syncData = {
-                        version: 36,
+                        version: 37,
                         isMasterPack: Boolean(isMasterPack),
                         deviceName: this.deviceName || (isMasterPack ? 'ホストPC' : '未設定端末'),
                         categories: this.categories,
@@ -2638,11 +2681,18 @@
                 resetData() {
                     if (!confirm('⚠️ 【確認 1/2】\nこの端末のすべてのデータを消去して初期化します。\n未提出のデータがある場合は先に「📤 提出」を行ってください。')) return;
                     if (!confirm('⚠️ 【最終確認 2/2】\n本当にすべてのデータを消去してよろしいですか？')) return;
+                    this._isResetting = true;
                     clearTimeout(this._saveTimer);
+                    this.categories = { instruments: {}, consumables: {} };
+                    this.inputs = { instruments: {}, consumables: {} };
+                    this.checkDates = { instruments: {}, consumables: {} };
+                    this.itemAlerts = {};
+                    this.timestamps = { inputs: {}, checkDates: {} };
+                    this.isSetupComplete = false;
                     ['op_master_data_v4', 'op_inputs_v4', 'op_check_dates_v4', 'op_item_alerts_v4', 'op_timestamps_v15'].forEach(k => localStorage.removeItem(k));
                     this.hasUnsavedExport = false;
                     this.saveSettings();
-                    setTimeout(() => location.reload(), 200);
+                    setTimeout(() => location.reload(), 150);
                 },
 
                 saveStateForUndo() {

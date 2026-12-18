@@ -9,7 +9,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="manifest" href="./manifest.json">
     <link rel="apple-touch-icon" href="./icon.png">
-    <title>OP室 滅菌期限管理（v41 最終監査・完全品質版）</title>
+    <title>OP室 滅菌期限管理（v42 実運用完全対応版）</title>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/tailwindcss/2.2.19/tailwind.min.css" rel="stylesheet">
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/alpinejs/3.13.3/cdn.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -264,6 +264,15 @@
                 <button @click="applyAppUpdate()" class="tap-btn bg-white text-green-700 px-3 py-1 rounded-lg shadow font-bold">🔄 今すぐ更新</button>
             </div>
 
+            <!-- 端末容量エラー緊急バナー（保存失敗の見逃し防止） -->
+            <div x-show="storageError" x-cloak class="bg-red-600 text-white px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs md:text-sm font-bold flex-shrink-0 no-print">
+                <span>🚨 端末の保存容量が上限に達し保存できていません！今すぐ「📤 提出」でバックアップし、不要データを掃除してください。</span>
+                <div class="flex items-center gap-1.5">
+                    <button @click="exportSyncData(false)" class="tap-btn bg-white text-red-700 px-3 py-1 rounded-lg shadow font-bold">📤 今すぐバックアップ</button>
+                    <button @click="cleanupOrphanData()" class="tap-btn bg-yellow-300 text-red-900 px-3 py-1 rounded-lg shadow font-bold">🧹 ゴミ掃除</button>
+                </div>
+            </div>
+
             <!-- ヘッダー -->
             <div class="app-header bg-blue-900 text-white px-3 md:px-4 py-2 flex flex-wrap justify-between items-center gap-2 flex-shrink-0 no-print">
                 <div class="flex items-center gap-2.5">
@@ -271,13 +280,15 @@
                     <div>
                         <div class="flex items-center gap-2">
                             <h1 class="text-base md:text-lg font-bold leading-tight">OP室 滅菌期限管理</h1>
-                            <span class="fs-11 bg-blue-800 text-blue-200 px-1.5 py-0.5 rounded font-semibold">v41</span>
+                            <span class="fs-11 bg-blue-800 text-blue-200 px-1.5 py-0.5 rounded font-semibold">v42</span>
                         </div>
                         <div class="flex items-center gap-2 fs-11 text-blue-200 mt-0.5">
                             <span class="inline-flex items-center gap-1 px-1.5 rounded-full font-semibold"
                                   :class="isOnline ? 'bg-green-800 text-green-200' : 'bg-yellow-700 text-yellow-100'"
                                   x-text="isOnline ? '● オンライン' : '● オフライン'"></span>
-                            <span x-show="deviceName" class="text-blue-100 font-semibold" x-text="'📱 ' + deviceName"></span>
+                            <button type="button" @click="openMenuModal()" class="text-left hover:underline"
+                                    :class="deviceName ? 'text-blue-100 font-semibold' : 'text-yellow-300 font-bold'"
+                                    x-text="deviceName ? ('📱 ' + deviceName) : '📱 端末名未設定（タップで設定）'"></button>
                         </div>
                     </div>
                 </div>
@@ -531,6 +542,10 @@
                         </template>
                     </div>
                     <div class="flex items-center gap-2.5 fs-11 text-gray-600 whitespace-nowrap flex-shrink-0 ml-auto">
+                        <button x-show="hasActiveFilters" @click="resetAllFilters()"
+                                class="tap-btn bg-yellow-100 hover:bg-yellow-200 text-yellow-900 border border-yellow-400 px-2 py-0.5 rounded-full font-bold fs-11">
+                            🔎 絞込中(<span x-text="displayedCount"></span>/<span x-text="deptStats.total"></span>) ✕解除
+                        </button>
                         <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-red-500 inline-block"></span>切れ</span>
                         <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-yellow-300 border border-yellow-400 inline-block"></span>切迫</span>
                         <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-green-500 inline-block"></span>逆転</span>
@@ -1506,8 +1521,12 @@
                 displayedRows: [],
                 displayedCount: 0,
                 crossDeptHits: [],
+                storageError: false,
+                padNavList: [],
+                padNavIndex: -1,
                 _saveTimer: null,
                 _isResetting: false,
+                _isUpdating: false,
                 _badgeTimer: null,
                 _autoCloseTimer: null,
                 _renderRaf: null,
@@ -1589,7 +1608,21 @@
 
                 get quickYears() {
                     const y = new Date().getFullYear();
-                    return [y, y + 1, y + 2, y + 3];
+                    return [y - 1, y, y + 1, y + 2, y + 3];
+                },
+
+                get hasActiveFilters() {
+                    return Boolean(this.searchQuery.trim() || this.locationFilter || this.onlyAlertFilter || this.onlyUnfilledFilter);
+                },
+
+                resetAllFilters() {
+                    clearTimeout(this._searchTimer);
+                    this.searchQuery = '';
+                    this.locationFilter = '';
+                    this.onlyAlertFilter = false;
+                    this.onlyUnfilledFilter = false;
+                    this.crossDeptHits = [];
+                    this.renderTableBody();
                 },
 
                 get interpretedYearForPad() {
@@ -1629,6 +1662,9 @@
 
                 get padProgressLabel() {
                     if (!this.padTarget || this.padTarget.type !== 'item') return '';
+                    if (this.padNavList.length > 0 && this.padNavIndex >= 0) {
+                        return `${this.padNavIndex + 1} / ${this.padNavList.length}件目`;
+                    }
                     const rows = this.displayedRows;
                     const idx = rows.findIndex(r => r.item.id === this.padTarget.item.id);
                     return idx >= 0 ? `${idx + 1} / ${rows.length}件目` : '';
@@ -2103,16 +2139,16 @@
                     try {
                         this.saveSettings();
                         if (!this.isSetupComplete && !this.hasMasterData()) return;
-                        if (this.hasMasterData()) {
-                            localStorage.setItem('op_master_data_v4', JSON.stringify(this.categories));
-                            localStorage.setItem('op_inputs_v4', JSON.stringify(this.inputs));
-                            localStorage.setItem('op_check_dates_v4', JSON.stringify(this.checkDates));
-                            localStorage.setItem('op_item_alerts_v4', JSON.stringify(this.itemAlerts));
-                            localStorage.setItem('op_timestamps_v15', JSON.stringify(this.timestamps));
-                            localStorage.setItem('op_deletions_v40', JSON.stringify({ items: this.deletedItems, depts: this.deletedDepts }));
-                        }
+                        localStorage.setItem('op_master_data_v4', JSON.stringify(this.categories));
+                        localStorage.setItem('op_inputs_v4', JSON.stringify(this.inputs));
+                        localStorage.setItem('op_check_dates_v4', JSON.stringify(this.checkDates));
+                        localStorage.setItem('op_item_alerts_v4', JSON.stringify(this.itemAlerts));
+                        localStorage.setItem('op_timestamps_v15', JSON.stringify(this.timestamps));
+                        localStorage.setItem('op_deletions_v40', JSON.stringify({ items: this.deletedItems, depts: this.deletedDepts }));
+                        this.storageError = false;
                     } catch (e) {
-                        this.showToast('❌ 端末の保存容量がいっぱいです', 'error');
+                        this.storageError = true;
+                        this.showToast('❌ 端末の保存容量がいっぱいです（今すぐ提出でバックアップしてください）', 'error');
                     }
                 },
 
@@ -2285,10 +2321,14 @@
                     const targets = this.displayedRows.filter(({ item }) => {
                         if (this.getInputVal(cat, dept, item.id, ym)) return false;
                         const itemInputs = this.inputs?.[cat]?.[dept]?.[item.id] || {};
-                        return Object.keys(itemInputs).some(k => k < ym && itemInputs[k]);
+                        return Object.keys(itemInputs).some(k => {
+                            if (k >= ym) return false;
+                            const v = itemInputs[k];
+                            return v && v !== '➡' && v !== '→';
+                        });
                     });
                     if (targets.length === 0) {
-                        this.showToast('一括継続できる未入力物品がありません（前月記録あり・今月未入力が対象）', 'warn');
+                        this.showToast('一括継続できる未入力物品がありません（前月以前の実日付あり・今月未入力が対象）', 'warn');
                         return;
                     }
                     const scopeLabel = this.locationFilter ? `場所「${this.locationFilter}」` : `科目「${dept}」`;
@@ -2300,8 +2340,23 @@
                         tsSnap: JSON.parse(JSON.stringify(this.timestamps.inputs?.[cat]?.[dept]?.[item.id] || {}))
                     }));
                     this.pushCellUndo(undoBatch);
-                    targets.forEach(({ item }) => this.setInputVal(cat, dept, item.id, ym, '➡'));
-                    this.showToast(`✅ ${targets.length}件に「➡」を一括入力しました`);
+
+                    if (!this.inputs[cat]) this.inputs[cat] = {};
+                    if (!this.inputs[cat][dept]) this.inputs[cat][dept] = {};
+                    if (!this.timestamps.inputs[cat]) this.timestamps.inputs[cat] = {};
+                    if (!this.timestamps.inputs[cat][dept]) this.timestamps.inputs[cat][dept] = {};
+                    const nowTs = Date.now();
+                    targets.forEach(({ item }) => {
+                        if (!this.inputs[cat][dept][item.id]) this.inputs[cat][dept][item.id] = {};
+                        if (!this.timestamps.inputs[cat][dept][item.id]) this.timestamps.inputs[cat][dept][item.id] = {};
+                        this.inputs[cat][dept][item.id][ym] = '➡';
+                        this.timestamps.inputs[cat][dept][item.id][ym] = nowTs;
+                    });
+                    this.schedulePersist(true, cat, dept);
+                    const chkMissing = !this.getCheckDate(cat, dept, ym);
+                    this.showToast(chkMissing
+                        ? `✅ ${targets.length}件に「➡」を一括入力しました（確認日も忘れずに設定してください）`
+                        : `✅ ${targets.length}件に「➡」を一括入力しました`);
                 },
 
                 carryOverFromPrevFiscalYear() {
@@ -2510,7 +2565,7 @@
                                     <div class="ps-sub">${this.currentYear}年度（4月〜翌3月） / 登録物品数: ${items.length}件</div>
                                 </div>
                                 <div style="display:flex;align-items:flex-end;">
-                                    <div class="ps-meta">印刷日: ${todayStr}<br>${this.deviceName ? '端末: ' + this.escapeHtml(this.deviceName) : 'OP室滅菌管理 v41'}</div>
+                                    <div class="ps-meta">印刷日: ${todayStr}<br>${this.deviceName ? '端末: ' + this.escapeHtml(this.deviceName) : 'OP室滅菌管理 v42'}</div>
                                     ${this.buildSignBoxHtml()}
                                 </div>
                             </div>
@@ -2696,7 +2751,7 @@
 
                 registerServiceWorker() {
                     if (!('serviceWorker' in navigator)) return;
-                    navigator.serviceWorker.register('./sw.js?v=41').then(reg => {
+                    navigator.serviceWorker.register('./sw.js?v=42').then(reg => {
                         this.swRegistration = reg;
                         if (reg.active) this.swReady = true;
                         if (reg.waiting) { this.waitingWorker = reg.waiting; this.updateAvailable = true; }
@@ -2720,6 +2775,7 @@
                 },
 
                 applyAppUpdate() {
+                    this._isUpdating = true;
                     this.flushPersist();
                     if (this.waitingWorker) this.waitingWorker.postMessage({ type: 'SKIP_WAITING' });
                     else window.location.reload();
@@ -2731,7 +2787,7 @@
                         try {
                             await this.swRegistration.update();
                             setTimeout(() => {
-                                if (!this.updateAvailable) this.showToast('✅ 現在すでに最新版（v41）です');
+                                if (!this.updateAvailable) this.showToast('✅ 現在すでに最新版（v42）です');
                             }, 800);
                         } catch (e) { this.showToast('確認に失敗しました', 'error'); }
                     }
@@ -2739,6 +2795,7 @@
 
                 async refreshAppShellOnly() {
                     if (!navigator.onLine) { this.showToast('⚠️ オンライン時に実行してください', 'warn'); return; }
+                    this._isUpdating = true;
                     this.flushPersist();
                     if ('serviceWorker' in navigator) {
                         const regs = await navigator.serviceWorker.getRegistrations();
@@ -2829,7 +2886,13 @@
                         this.showToast('🎉 アプリをインストールしました！');
                     });
                     this.runEnvDiag();
-                    window.addEventListener('beforeunload', () => this.flushPersist());
+                    window.addEventListener('beforeunload', (e) => {
+                        this.flushPersist();
+                        if (this.storageError && !this._isResetting && !this._isUpdating) {
+                            e.preventDefault();
+                            e.returnValue = '';
+                        }
+                    });
                     document.addEventListener('visibilitychange', () => {
                         if (document.visibilityState === 'hidden') {
                             this.flushPersist();
@@ -2907,7 +2970,7 @@
                     this.offlineCacheCount = 0;
                     if ('caches' in window) {
                         try {
-                            const cache = await caches.open('op-sterilization-v41');
+                            const cache = await caches.open('op-sterilization-v42');
                             const keys = await cache.keys();
                             this.offlineCacheCount = keys.length;
                         } catch (e) {}
@@ -2919,7 +2982,7 @@
                 exportSyncData(isMasterPack = false) {
                     this.flushPersist();
                     const syncData = {
-                        version: 41,
+                        version: 42,
                         isMasterPack: Boolean(isMasterPack),
                         deviceName: this.deviceName || (isMasterPack ? 'ホストPC' : '未設定端末'),
                         categories: this.categories,
@@ -2949,7 +3012,7 @@
                 async shareSyncDataNative() {
                     this.flushPersist();
                     const syncData = {
-                        version: 41,
+                        version: 42,
                         isMasterPack: false,
                         deviceName: this.deviceName || 'Androidタブレット',
                         categories: this.categories,
@@ -3405,6 +3468,8 @@
                     }
 
                     this.syncPreview.show = false;
+                    this.cellUndoStack = [];
+                    this.history = [];
                     this.isSetupComplete = true;
                     if (!this.activeCat || !this.activeTab || !this.categories[this.activeCat]?.[this.activeTab]) {
                         this.setDefaultActiveTab();
@@ -3450,6 +3515,8 @@
                     if (!confirm('直前のデータ同期を取り消し、同期前の状態に戻しますか？')) return;
                     Object.assign(this, this.lastSyncBackup);
                     this.lastSyncBackup = null;
+                    this.cellUndoStack = [];
+                    this.history = [];
                     this.syncDeptLists();
                     if (!this.activeCat || !this.activeTab || !this.categories[this.activeCat]?.[this.activeTab]) {
                         this.setDefaultActiveTab();
@@ -3613,6 +3680,7 @@
                     delete this.categories[this.activeCat][this.activeTab];
                     this.syncDeptLists();
                     this.setDefaultActiveTab();
+                    if (!this.hasMasterData()) this.isEditMode = false;
                     this.refreshDeptLocations();
                     this.renderTableBody();
                     this.schedulePersist(true);
@@ -3716,8 +3784,8 @@
                         this.showToast('📥 カラーExcelを出力しました');
                     } catch (e) {
                         const wb = XLSX.utils.book_new();
-                        const wsData = [['場所', '物品名', ...this.displayMonths.map(ym => this.formatMonthHeader(ym))], ['', '確認日', ...this.displayMonths.map(ym => this.getCheckDate(cat, dept, ym))]];
-                        this.categories[cat][dept].forEach(item => wsData.push([item.location, item.name, ...this.displayMonths.map(ym => this.getInputVal(cat, dept, item.id, ym))]));
+                        const wsData = [['場所', '物品名', 'メモ', ...this.displayMonths.map(ym => this.formatMonthHeader(ym))], ['', '確認日', '', ...this.displayMonths.map(ym => this.getCheckDate(cat, dept, ym))]];
+                        this.categories[cat][dept].forEach(item => wsData.push([item.location, item.name, item.memo || '', ...this.displayMonths.map(ym => this.getInputVal(cat, dept, item.id, ym))]));
                         XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(wsData), dept.substring(0, 30));
                         XLSX.writeFile(wb, filename);
                     }
@@ -3885,8 +3953,17 @@
                 },
 
                 moveItem(cat, dept, index, dir) {
-                    const arr = this.categories[cat][dept], target = index + dir;
-                    if (target < 0 || target >= arr.length) return;
+                    const arr = this.categories[cat]?.[dept];
+                    if (!arr) return;
+                    let target = index + dir;
+                    // 絞り込み中（場所・検索など）は表示上の隣接アイテムと入れ替える
+                    if (this.hasActiveFilters && this.displayedRows.length > 1) {
+                        const visPos = this.displayedRows.findIndex(r => r.origIndex === index);
+                        const nextVisPos = visPos + dir;
+                        if (visPos === -1 || nextVisPos < 0 || nextVisPos >= this.displayedRows.length) return;
+                        target = this.displayedRows[nextVisPos].origIndex;
+                    }
+                    if (target < 0 || target >= arr.length || target === index) return;
                     this.saveStateForUndo();
                     const tmp = arr[index]; arr[index] = arr[target]; arr[target] = tmp;
                     this.schedulePersist(true, cat, dept);
@@ -3986,16 +4063,71 @@
                             this.showToast('⚠️ 読み込める科目・物品データが見つかりませんでした（シート形式をご確認ください）', 'warn');
                             return;
                         }
-                        this.categories[categoryKey] = extractedData;
+                        const existingDepts = this.categories[categoryKey] || {};
+                        const hasExisting = Object.keys(existingDepts).length > 0;
+                        let mergeAdded = 0, mergePreserved = 0;
+
+                        if (hasExisting) {
+                            const catLabel = categoryKey === 'instruments' ? '器械定数' : '消耗品一覧';
+                            const ok = confirm(
+                                `すでに「${catLabel}」のデータ（${Object.keys(existingDepts).length}科）が登録されています。\n\n` +
+                                `【OK】既存の入力履歴・メモ・手動追加物品を残したまま、Excelの新規科目・新規物品を安全に追加（推奨）\n` +
+                                `【キャンセル】読み込みを中止`
+                            );
+                            if (!ok) { event.target.value = ''; return; }
+                            this.saveStateForUndo();
+
+                            Object.keys(extractedData).forEach(dept => {
+                                delete this.deletedDepts[`${categoryKey}::${dept}`];
+                                if (!existingDepts[dept]) {
+                                    existingDepts[dept] = extractedData[dept];
+                                    mergeAdded += extractedData[dept].length;
+                                } else {
+                                    const curList = existingDepts[dept];
+                                    const locNameMap = new Map();
+                                    const nameBuckets = new Map();
+                                    curList.forEach((it, idx) => {
+                                        const lnk = `${this.normalizeKeyStr(it.location)}||${this.normalizeKeyStr(it.name)}`;
+                                        if (!locNameMap.has(lnk)) locNameMap.set(lnk, idx);
+                                        const nk = this.normalizeKeyStr(it.name);
+                                        if (!nameBuckets.has(nk)) nameBuckets.set(nk, []);
+                                        nameBuckets.get(nk).push(idx);
+                                    });
+                                    extractedData[dept].forEach(inc => {
+                                        const lnk = `${this.normalizeKeyStr(inc.location)}||${this.normalizeKeyStr(inc.name)}`;
+                                        const nk = this.normalizeKeyStr(inc.name);
+                                        const matchIdx = locNameMap.has(lnk) ? locNameMap.get(lnk) : (nameBuckets.get(nk)?.length === 1 ? nameBuckets.get(nk)[0] : -1);
+                                        if (matchIdx !== -1) {
+                                            // 既存物品のID・入力履歴・メモを完全保持（背景色だけ未設定なら反映）
+                                            if (!curList[matchIdx].color && inc.color) curList[matchIdx].color = inc.color;
+                                            mergePreserved++;
+                                        } else {
+                                            curList.push(inc);
+                                            const newIdx = curList.length - 1;
+                                            locNameMap.set(lnk, newIdx);
+                                            mergeAdded++;
+                                        }
+                                    });
+                                }
+                            });
+                            this.categories[categoryKey] = existingDepts;
+                        } else {
+                            this.categories[categoryKey] = extractedData;
+                        }
+
                         this.activeCat = categoryKey;
-                        this.activeTab = Object.keys(extractedData)[0] || '';
+                        if (!this.categories[categoryKey][this.activeTab]) {
+                            this.activeTab = Object.keys(extractedData)[0] || Object.keys(this.categories[categoryKey])[0] || '';
+                        }
                         this.ensureKeys();
                         this.refreshDeptLocations();
                         this.flushPersist();
                         this.recalcBadges();
                         if (this.isSetupComplete) this.renderTableBody();
                         event.target.value = '';
-                        this.showToast(`✅ Excelを読み込みました（${Object.keys(extractedData).length}科）`);
+                        this.showToast(hasExisting
+                            ? `✅ Excelを安全に統合しました（新規追加: ${mergeAdded}件 / 既存履歴維持: ${mergePreserved}件）`
+                            : `✅ Excelを読み込みました（${Object.keys(extractedData).length}科）`);
                     } catch (error) { this.showToast('❌ Excelの読み込みに失敗しました', 'error'); }
                 },
 
@@ -4014,15 +4146,22 @@
 
                 stepPadRow(delta, silentEnd = false) {
                     this.cancelPadAutoClose();
+                    this.savePadMemo();
                     if (!this.padTarget || this.padTarget.type !== 'item') return false;
-                    const rows = this.displayedRows;
-                    const nextIdx = rows.findIndex(r => r.item.id === this.padTarget.item.id) + delta;
-                    if (nextIdx < 0 || nextIdx >= rows.length) {
+
+                    // フィルタON中でも順番が飛ばないよう、パッド起動時のリストスナップショットで安定移動
+                    if (this.padNavList.length === 0) {
+                        this.padNavList = this.displayedRows.map(r => r.item);
+                        this.padNavIndex = this.padNavList.findIndex(i => i.id === this.padTarget.item.id);
+                    }
+                    const nextIdx = this.padNavIndex + delta;
+                    if (nextIdx < 0 || nextIdx >= this.padNavList.length) {
                         if (!silentEnd) this.showToast(delta < 0 ? '先頭の物品です' : '最後の物品です');
                         return false;
                     }
-                    const nextItem = rows[nextIdx].item;
-                    this.openPad('item', this.padTarget.cat, this.padTarget.dept, nextItem, this.padTarget.month);
+                    this.padNavIndex = nextIdx;
+                    const nextItem = this.padNavList[nextIdx];
+                    this.openPad('item', this.padTarget.cat, this.padTarget.dept, nextItem, this.padTarget.month, false, true);
                     this.$nextTick(() => { this.findRowElement(nextItem.id)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
                     return true;
                 },
@@ -4059,12 +4198,13 @@
                     if ((this.padTarget.item.memo || '') !== nm) {
                         this.padTarget.item.memo = nm;
                         this.padTarget.item.updatedAt = Date.now();
-                        this.schedulePersist(true);
+                        this.schedulePersist(true, this.padTarget.cat, this.padTarget.dept);
                     }
                 },
 
                 saveAndAutoFill(value) {
                     this.cancelPadAutoClose();
+                    this.savePadMemo();
                     if (!this.padTarget) return;
                     const { type, cat, dept, item, month: ym } = this.padTarget;
                     if (type === 'check') { this.setCheckDateVal(cat, dept, ym, value); this.isPadOpen = false; return; }
@@ -4097,9 +4237,16 @@
                     this.advanceOrClosePad();
                 },
 
-                openPad(type, cat, dept, itemObj, ym, fromDashboard = false) {
+                openPad(type, cat, dept, itemObj, ym, fromDashboard = false, keepNavList = false) {
                     this.cancelPadAutoClose();
                     if (this.isEditMode && !fromDashboard) return;
+                    if (type === 'item' && !fromDashboard && !keepNavList) {
+                        this.padNavList = this.displayedRows.map(r => r.item);
+                        this.padNavIndex = this.padNavList.findIndex(i => i.id === itemObj.id);
+                    } else if (type !== 'item' || fromDashboard) {
+                        this.padNavList = [];
+                        this.padNavIndex = -1;
+                    }
                     this.padTarget = { type, cat, dept, item: itemObj, month: ym, fromDashboard };
                     this.padMemo = itemObj?.memo || '';
                     let currentVal = type === 'check' ? this.getCheckDate(cat, dept, ym) : this.getInputVal(cat, dept, itemObj.id, ym);
@@ -4156,19 +4303,33 @@
                 },
                 setArrow() {
                     this.cancelPadAutoClose();
+                    this.savePadMemo();
+                    if (!this.padTarget || this.padTarget.type !== 'item') return;
                     const { cat, dept, item, month: ym } = this.padTarget;
+                    const itemInputs = this.inputs?.[cat]?.[dept]?.[item.id] || {};
+                    const hasPriorRealDate = Object.keys(itemInputs).some(k => {
+                        if (k >= ym) return false;
+                        const v = itemInputs[k];
+                        return v && v !== '➡' && v !== '→';
+                    });
+                    if (!hasPriorRealDate) {
+                        this.showToast('⚠️ 前月までの滅菌期限が未登録のため「➡」は入力できません（日付を入力してください）', 'warn');
+                        return;
+                    }
                     this.recordSingleItemUndo(cat, dept, item.id);
                     this.setInputVal(cat, dept, item.id, ym, '➡');
                     this.advanceOrClosePad();
                 },
                 clearSingleCell() {
                     this.cancelPadAutoClose();
+                    this.savePadMemo();
                     const { type, cat, dept, item, month: ym } = this.padTarget;
                     if (type === 'check') { this.setCheckDateVal(cat, dept, ym, ''); this.isPadOpen = false; }
                     else { this.recordSingleItemUndo(cat, dept, item.id); this.setInputVal(cat, dept, item.id, ym, ''); this.advanceOrClosePad(); }
                 },
                 clearAllRightCells() {
                     this.cancelPadAutoClose();
+                    this.savePadMemo();
                     const { type, cat, dept, item, month: ym } = this.padTarget;
                     if (type === 'check') { this.setCheckDateVal(cat, dept, ym, ''); this.isPadOpen = false; return; }
                     this.recordSingleItemUndo(cat, dept, item.id);
@@ -4186,10 +4347,17 @@
                 },
                 closePadSave() {
                     this.cancelPadAutoClose();
+                    this.savePadMemo();
                     if (!this.selectedMonth || !this.selectedDay) return;
                     this.saveAndAutoFill(this.selectedYear ? `${this.selectedYear}/${this.selectedMonth}/${this.selectedDay}` : `${this.selectedMonth}/${this.selectedDay}`);
                 },
-                closePadCancel() { this.cancelPadAutoClose(); this.isPadOpen = false; },
+                closePadCancel() {
+                    this.cancelPadAutoClose();
+                    this.savePadMemo();
+                    this.isPadOpen = false;
+                    this.padNavList = [];
+                    this.padNavIndex = -1;
+                },
 
                 getAbsoluteDueDate(cat, dept, itemId, ym) {
                     const val = this.getInputVal(cat, dept, itemId, ym);

@@ -9,7 +9,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="manifest" href="./manifest.json">
     <link rel="apple-touch-icon" href="./icon.png">
-    <title>OP室 滅菌期限管理（v39 超高速切替・最適化版）</title>
+    <title>OP室 滅菌期限管理（v41 最終監査・完全品質版）</title>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/tailwindcss/2.2.19/tailwind.min.css" rel="stylesheet">
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/alpinejs/3.13.3/cdn.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -271,7 +271,7 @@
                     <div>
                         <div class="flex items-center gap-2">
                             <h1 class="text-base md:text-lg font-bold leading-tight">OP室 滅菌期限管理</h1>
-                            <span class="fs-11 bg-blue-800 text-blue-200 px-1.5 py-0.5 rounded font-semibold">v39</span>
+                            <span class="fs-11 bg-blue-800 text-blue-200 px-1.5 py-0.5 rounded font-semibold">v41</span>
                         </div>
                         <div class="flex items-center gap-2 fs-11 text-blue-200 mt-0.5">
                             <span class="inline-flex items-center gap-1 px-1.5 rounded-full font-semibold"
@@ -369,7 +369,7 @@
                     <div class="bg-blue-50 border-2 border-blue-200 rounded-2xl p-6 flex flex-col items-center gap-4 shadow-sm">
                         <h3 class="font-bold text-blue-900 text-lg">🛠 器械定数表</h3>
                         <div x-show="instDeptList.length > 0" class="text-green-700 font-bold bg-green-100 px-4 py-2 rounded-xl w-full text-sm">
-                            ✅ 読込完了（<span x-text="Object.keys(categories.instruments).length"></span>科）
+                            ✅ 読込完了（<span x-text="instDeptList.length"></span>科）
                         </div>
                         <label class="tap-btn bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-xl shadow cursor-pointer w-full">
                             📁 Excelファイルを選択
@@ -380,7 +380,7 @@
                     <div class="bg-green-50 border-2 border-green-200 rounded-2xl p-6 flex flex-col items-center gap-4 shadow-sm">
                         <h3 class="font-bold text-green-900 text-lg">🩹 消耗品一覧表</h3>
                         <div x-show="consDeptList.length > 0" class="text-green-700 font-bold bg-green-100 px-4 py-2 rounded-xl w-full text-sm">
-                            ✅ 読込完了（<span x-text="Object.keys(categories.consumables).length"></span>科）
+                            ✅ 読込完了（<span x-text="consDeptList.length"></span>科）
                         </div>
                         <label class="tap-btn bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-6 rounded-xl shadow cursor-pointer w-full">
                             📁 Excelファイルを選択
@@ -811,7 +811,7 @@
                 <div class="flex flex-col gap-1.5">
                     <div class="text-xs font-bold text-gray-500">読み込むファイル（<span x-text="syncPreview.files.length"></span>件）</div>
                     <div class="bg-gray-50 border border-gray-200 rounded-xl p-2.5 flex flex-col gap-1 max-h-28 overflow-y-auto text-xs">
-                        <template x-for="f in syncPreview.files" :key="f.name">
+                        <template x-for="f in syncPreview.files" :key="f.key">
                             <div class="flex justify-between items-center border-b border-gray-100 pb-1 last:border-0 last:pb-0">
                                 <span class="font-bold text-gray-800 truncate pr-2" x-text="'📱 ' + f.deviceName + ' (' + f.name + ')'"></span>
                                 <span class="text-gray-500 whitespace-nowrap" x-text="f.timeLabel"></span>
@@ -841,16 +841,44 @@
 
                 <div x-show="syncPreview.mode === 'merge'" class="bg-blue-50 border border-blue-200 rounded-xl p-3.5 text-sm flex flex-col gap-1.5">
                     <div class="flex justify-between"><span class="text-gray-600">新規追加される物品:</span><strong class="text-green-700" x-text="syncPreview.addedItems + ' 件'"></strong></div>
+                    <div class="flex justify-between" x-show="syncPreview.mappedByName > 0"><span class="text-gray-600">同名物品へ自動統合:</span><strong class="text-indigo-700" x-text="syncPreview.mappedByName + ' 件'"></strong></div>
+                    <div class="flex justify-between" x-show="syncPreview.deletedApplied > 0"><span class="text-gray-600">削除の反映:</span><strong class="text-red-700" x-text="syncPreview.deletedApplied + ' 件'"></strong></div>
                     <div class="flex justify-between"><span class="text-gray-600">更新される物品情報:</span><strong class="text-indigo-700" x-text="syncPreview.updatedMeta + ' 件'"></strong></div>
                     <div class="flex justify-between"><span class="text-gray-600">更新される期限セル:</span><strong class="text-blue-700" x-text="syncPreview.updatedCells + ' 件'"></strong></div>
                     <div class="flex justify-between"><span class="text-gray-600">更新される確認日:</span><strong class="text-blue-700" x-text="syncPreview.updatedChecks + ' 件'"></strong></div>
+                    <div x-show="syncPreview.touchedDepts && syncPreview.touchedDepts.length > 0" class="border-t border-blue-200 pt-1.5 mt-1 text-xs">
+                        <div class="text-gray-600 font-bold mb-1">反映される科目:</div>
+                        <div class="flex flex-wrap gap-1">
+                            <template x-for="td in syncPreview.touchedDepts" :key="td.key">
+                                <span class="bg-white border border-blue-300 text-blue-900 px-2 py-0.5 rounded-full font-bold fs-11" x-text="td.dept + ' (' + td.count + '件)'"></span>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 時計ズレ・古いタイムスタンプによる見送り警告＆強制優先スイッチ -->
+                <div x-show="syncPreview.mode === 'merge' && syncPreview.skippedCells && syncPreview.skippedCells.length > 0" class="bg-red-50 border border-red-300 rounded-xl p-3 text-xs">
+                    <div class="font-bold text-red-900 mb-1">⚠️ この端末側の方が新しいため見送られるセル（<span x-text="syncPreview.skippedCells.length"></span>件）</div>
+                    <div class="fs-11 text-red-800 mb-2">タブレットの時計がズレていたり古いデータがあると、意図せず見送られることがあります。</div>
+                    <div class="max-h-24 overflow-y-auto flex flex-col gap-1 mb-2">
+                        <template x-for="sc in syncPreview.skippedCells.slice(0, 15)" :key="sc.key">
+                            <div class="bg-white px-2 py-1 rounded border border-red-200 flex justify-between gap-2">
+                                <span class="truncate font-bold text-gray-800" x-text="sc.dept + ' / ' + sc.itemName + ' (' + sc.ym + ')'"></span>
+                                <span class="whitespace-nowrap text-red-700 font-bold" x-text="'現:' + (sc.locVal || '空') + ' / 読込:' + (sc.incVal || '空')"></span>
+                            </div>
+                        </template>
+                    </div>
+                    <label class="flex items-center gap-2 bg-white border border-red-300 rounded-lg px-2.5 py-2 cursor-pointer font-bold text-red-900">
+                        <input type="checkbox" x-model="syncPreview.forceIncoming" @change="recalcSyncPreview()" class="w-4 h-4 rounded">
+                        <span>📥 読み込みファイル側を優先して強制上書きする（時計ズレ対策）</span>
+                    </label>
                 </div>
 
                 <!-- 競合（コンフリクト）明細 -->
                 <div x-show="syncPreview.mode === 'merge' && syncPreview.conflicts.length > 0" class="bg-yellow-50 border border-yellow-300 rounded-xl p-3 text-xs">
-                    <div class="font-bold text-yellow-900 mb-1.5">⚠️ 同一セルへの異なる入力を検出（<span x-text="syncPreview.conflicts.length"></span>件：更新時刻が新しい方を自動採用）</div>
+                    <div class="font-bold text-yellow-900 mb-1.5">⚠️ 同一セルへの異なる入力を検出（<span x-text="syncPreview.conflicts.length"></span>件：<span x-text="syncPreview.forceIncoming ? '読み込みファイル優先で上書き' : '更新時刻が新しい方を自動採用'"></span>）</div>
                     <div class="max-h-28 overflow-y-auto flex flex-col gap-1">
-                        <template x-for="c in syncPreview.conflicts" :key="c.key">
+                        <template x-for="c in syncPreview.conflicts.slice(0, 20)" :key="c.key">
                             <div class="bg-white px-2 py-1 rounded border border-yellow-200 flex justify-between gap-2">
                                 <span class="truncate font-bold text-gray-800" x-text="c.dept + ' / ' + c.itemName + ' (' + c.ym + ')'"></span>
                                 <span class="whitespace-nowrap font-bold text-blue-800" x-text="c.locVal + ' → ' + c.incVal"></span>
@@ -882,8 +910,24 @@
                     <template x-if="syncSummary.mode === 'merge'">
                         <div class="flex flex-col gap-1.5">
                             <div class="flex justify-between"><span class="text-gray-600">新規追加された物品:</span><strong class="text-green-700" x-text="syncSummary.addedItems + ' 件'"></strong></div>
+                            <div class="flex justify-between" x-show="syncSummary.deletedApplied > 0"><span class="text-gray-600">削除の反映:</span><strong class="text-red-700" x-text="syncSummary.deletedApplied + ' 件'"></strong></div>
                             <div class="flex justify-between"><span class="text-gray-600">更新された期限セル:</span><strong class="text-blue-700" x-text="syncSummary.updatedCells + ' 件'"></strong></div>
                             <div class="flex justify-between"><span class="text-gray-600">更新された確認日:</span><strong class="text-blue-700" x-text="syncSummary.updatedChecks + ' 件'"></strong></div>
+                            <div x-show="syncSummary.touchedDepts && syncSummary.touchedDepts.length > 0" class="border-t border-green-200 pt-2 mt-1 text-xs">
+                                <div class="text-gray-600 font-bold mb-1">更新された科（タップして確認）:</div>
+                                <div class="flex flex-wrap gap-1">
+                                    <template x-for="td in syncSummary.touchedDepts" :key="td.key">
+                                        <button @click="syncSummary.show = false; jumpToDept(td.cat, td.dept)"
+                                                class="tap-btn bg-white hover:bg-blue-50 border border-green-400 text-green-900 px-2 py-0.5 rounded-full font-bold fs-11"
+                                                x-text="td.dept + ' (' + td.count + '件) ➡'"></button>
+                                    </template>
+                                </div>
+                            </div>
+                            <div x-show="syncSummary.otherFY" class="bg-yellow-50 border border-yellow-300 rounded-lg p-2 mt-1 text-xs text-yellow-900 flex items-center justify-between gap-2">
+                                <span>📅 別年度（<strong x-text="syncSummary.otherFY + '年度'"></strong>）のデータが更新されました</span>
+                                <button @click="currentYear = syncSummary.otherFY; ensureKeys(); renderTableBody(); recalcBadges(); syncSummary.show = false;"
+                                        class="tap-btn bg-yellow-400 hover:bg-yellow-500 text-yellow-900 font-bold px-2.5 py-1 rounded-lg whitespace-nowrap">切替</button>
+                            </div>
                         </div>
                     </template>
                     <template x-if="syncSummary.mode === 'replace'">
@@ -1326,11 +1370,11 @@
                     <div class="flex flex-wrap items-center justify-between gap-2 border-t border-gray-200 pt-1.5">
                         <div class="flex items-center gap-1 flex-wrap">
                             <span class="text-xs font-bold text-gray-600 mr-1">年指定:</span>
-                            <button @click="selectedYear = null"
+                            <button @click="selectYear(null)"
                                     :class="selectedYear === null ? 'bg-blue-600 text-white shadow' : 'bg-white text-gray-700 border'"
                                     class="tap-btn px-2 py-0.5 rounded-lg text-xs font-bold">自動</button>
                             <template x-for="y in quickYears" :key="'qy_' + y">
-                                <button @click="selectedYear = y"
+                                <button @click="selectYear(y)"
                                         :class="selectedYear === y ? 'bg-blue-600 text-white shadow' : 'bg-white text-gray-700 border'"
                                         class="tap-btn px-2 py-0.5 rounded-lg text-xs font-bold" x-text="y + '年'"></button>
                             </template>
@@ -1344,11 +1388,17 @@
                 </div>
 
                 <div class="flex flex-col items-center justify-center">
-                    <div class="flex items-center justify-center text-4xl font-black text-blue-800 h-10 tracking-wider">
-                        <span x-show="selectedYear" class="text-2xl text-gray-500 mr-1" x-text="selectedYear + '/'"></span>
-                        <span x-text="selectedMonth ? selectedMonth : '--'" :class="{'text-gray-300': !selectedMonth}"></span>
-                        <span class="mx-1.5 text-gray-400">/</span>
-                        <span x-text="selectedDay ? selectedDay : '--'" :class="{'text-gray-300': !selectedDay}"></span>
+                    <div class="flex items-center justify-center gap-3 h-11">
+                        <div class="flex items-center justify-center text-4xl font-black text-blue-800 tracking-wider">
+                            <span x-show="selectedYear" class="text-2xl text-gray-500 mr-1" x-text="selectedYear + '/'"></span>
+                            <span x-text="selectedMonth ? selectedMonth : '--'" :class="{'text-gray-300': !selectedMonth}"></span>
+                            <span class="mx-1.5 text-gray-400">/</span>
+                            <span x-text="selectedDay ? selectedDay : '--'" :class="{'text-gray-300': !selectedDay}"></span>
+                        </div>
+                        <button x-show="selectedMonth && selectedDay" @click="closePadSave()"
+                                class="tap-btn bg-blue-600 hover:bg-blue-700 text-white font-bold px-3.5 py-1.5 rounded-xl text-xs md:text-sm shadow">
+                            ✅ この日付で確定
+                        </button>
                     </div>
                     <div class="text-xs font-bold h-4 mt-0.5"
                          :class="padPreviewHint ? 'text-blue-600' : 'text-gray-400'"
@@ -1444,6 +1494,8 @@
                 inputs: { instruments: {}, consumables: {} },
                 itemAlerts: {},
                 timestamps: { inputs: {}, checkDates: {}, itemAlerts: {} },
+                deletedItems: {},
+                deletedDepts: {},
 
                 badgeMap: {},
                 badgeSummary: { totalAlerts: 0, totalErrors: 0 },
@@ -1493,8 +1545,8 @@
                 isMenuModalOpen: false,
                 storageUsageText: '-',
                 storageUsagePercent: 0,
-                syncPreview: { show: false, mode: 'merge', detectedMasterPack: false, files: [], parsedList: [], addedItems: 0, updatedMeta: 0, updatedCells: 0, updatedChecks: 0, conflicts: [] },
-                syncSummary: { show: false, mode: 'merge', files: 0, addedItems: 0, updatedCells: 0, updatedChecks: 0 },
+                syncPreview: { show: false, mode: 'merge', forceIncoming: false, detectedMasterPack: false, files: [], parsedList: [], addedItems: 0, mappedByName: 0, deletedApplied: 0, updatedMeta: 0, updatedCells: 0, updatedChecks: 0, conflicts: [], skippedCells: [], touchedDepts: [], otherFY: null },
+                syncSummary: { show: false, mode: 'merge', files: 0, addedItems: 0, deletedApplied: 0, updatedCells: 0, updatedChecks: 0, touchedDepts: [], otherFY: null },
                 deptModal: { show: false, mode: 'add', cat: 'instruments', name: '' },
                 toast: { show: false, message: '', type: 'info', timer: null },
 
@@ -1545,9 +1597,13 @@
                     if (!this.padTarget || !this.selectedMonth) return new Date().getFullYear();
                     const [ty, tm] = this.padTarget.month.split('-');
                     const base = new Date(parseInt(ty, 10), parseInt(tm, 10) - 1, 1);
+                    if (this.padTarget.type === 'check') {
+                        const parsed = this.parseSmartDate(`${this.selectedMonth}/1`, base, true);
+                        return parsed ? parsed.getFullYear() : new Date().getFullYear();
+                    }
                     const checkStr = this.getCheckDate(this.padTarget.cat, this.padTarget.dept, this.padTarget.month);
-                    const checkObj = this.parseSmartDate(checkStr, base) || base;
-                    const parsed = this.parseSmartDate(`${this.selectedMonth}/1`, checkObj);
+                    const checkObj = this.parseSmartDate(checkStr, base, true) || base;
+                    const parsed = this.parseSmartDate(`${this.selectedMonth}/1`, checkObj, false);
                     return parsed ? parsed.getFullYear() : new Date().getFullYear();
                 },
 
@@ -1693,6 +1749,7 @@
                         let isErr = false;
                         let isExp = false;
                         let isWarn = false;
+                        let errPrevDue = null;
 
                         if (raw) {
                             const isArrow = (raw === '➡' || raw === '→');
@@ -1703,7 +1760,7 @@
                                 const chkBase = checkObjs[i] || monthBases[i];
                                 due = this.parseSmartDate(raw, chkBase);
                                 if (due) {
-                                    if (prevDue && due < prevDue) isErr = true;
+                                    if (prevDue && due < prevDue) { isErr = true; errPrevDue = prevDue; }
                                     lastRealDue = due;
                                     prevDue = due;
                                 }
@@ -1719,7 +1776,7 @@
                             }
                             if (isErr || isExp || isWarn) hasAnyAnomaly = true;
                         }
-                        cells[i] = { raw, isErr, isExp, isWarn };
+                        cells[i] = { raw, isErr, isExp, isWarn, due, prevDue: isErr ? errPrevDue : null };
                     }
                     return { cells, hasAnyAnomaly };
                 },
@@ -1794,7 +1851,7 @@
                         const nameTdCls = item.color ? 'text-gray-900 font-bold' : 'text-gray-800';
                         const alertM = this.itemAlerts[itemId];
 
-                        let rowHtml = `<tr id="row_${esc(itemId)}" class="${trCls}">`;
+                        let rowHtml = `<tr data-item-id="${esc(itemId)}" class="${trCls}">`;
                         rowHtml += `<td class="border border-gray-300 p-2 font-bold text-blue-900 sticky-col-1 whitespace-normal break-words align-middle text-xs">${esc(item.location || '-')}</td>`;
                         rowHtml += `<td class="border border-gray-300 p-2 font-medium text-left sticky-col-2 ${nameTdCls}" style="${bgStyle}"><div class="flex justify-between items-center gap-1"><div class="flex-1 min-w-0"><div class="whitespace-normal break-words leading-snug" title="${esc(item.name)}">${esc(item.name)}</div>`;
                         if (item.memo) {
@@ -1907,6 +1964,16 @@
                     }
                 },
 
+                findRowElement(itemId) {
+                    const tbody = this.$refs?.tableBody;
+                    if (!tbody) return null;
+                    const rows = tbody.children;
+                    for (let i = 0; i < rows.length; i++) {
+                        if (rows[i].dataset && rows[i].dataset.itemId === itemId) return rows[i];
+                    }
+                    return null;
+                },
+
                 get padPrevDueInfo() {
                     if (!this.padTarget || this.padTarget.type !== 'item') return '';
                     const { cat, dept, item, month: ym } = this.padTarget;
@@ -1925,9 +1992,14 @@
                     const str = this.selectedYear ? `${this.selectedYear}/${this.selectedMonth}/${day}` : `${this.selectedMonth}/${day}`;
                     const [ty, tm] = this.padTarget.month.split('-');
                     const base = new Date(parseInt(ty, 10), parseInt(tm, 10) - 1, 1);
-                    const checkStr = this.getCheckDate(this.padTarget.cat, this.padTarget.dept, this.padTarget.month);
-                    const checkObj = this.parseSmartDate(checkStr, base) || base;
-                    const parsed = this.parseSmartDate(str, checkObj);
+                    let parsed;
+                    if (this.padTarget.type === 'check') {
+                        parsed = this.parseSmartDate(str, base, true);
+                    } else {
+                        const checkStr = this.getCheckDate(this.padTarget.cat, this.padTarget.dept, this.padTarget.month);
+                        const checkObj = this.parseSmartDate(checkStr, base, true) || base;
+                        parsed = this.parseSmartDate(str, checkObj, false);
+                    }
                     if (!parsed) return '';
                     return `→ ${parsed.getFullYear()}年${parsed.getMonth() + 1}月${this.selectedDay ? parsed.getDate() + '日' : '（日を選択）'} として登録`;
                 },
@@ -2037,6 +2109,7 @@
                             localStorage.setItem('op_check_dates_v4', JSON.stringify(this.checkDates));
                             localStorage.setItem('op_item_alerts_v4', JSON.stringify(this.itemAlerts));
                             localStorage.setItem('op_timestamps_v15', JSON.stringify(this.timestamps));
+                            localStorage.setItem('op_deletions_v40', JSON.stringify({ items: this.deletedItems, depts: this.deletedDepts }));
                         }
                     } catch (e) {
                         this.showToast('❌ 端末の保存容量がいっぱいです', 'error');
@@ -2179,13 +2252,28 @@
                 undoLastCellEdit() {
                     if (this.cellUndoStack.length === 0) return;
                     const batch = this.cellUndoStack.pop();
+                    const undoNow = Date.now();
                     batch.forEach(({ cat, dept, itemId, snap, tsSnap }) => {
                         if (!this.inputs[cat]) this.inputs[cat] = {};
                         if (!this.inputs[cat][dept]) this.inputs[cat][dept] = {};
-                        this.inputs[cat][dept][itemId] = snap;
+                        const prevObj = this.inputs[cat][dept][itemId] || {};
+                        const nextObj = JSON.parse(JSON.stringify(snap || {}));
+                        if (!this.timestamps.inputs) this.timestamps.inputs = {};
                         if (!this.timestamps.inputs[cat]) this.timestamps.inputs[cat] = {};
                         if (!this.timestamps.inputs[cat][dept]) this.timestamps.inputs[cat][dept] = {};
-                        this.timestamps.inputs[cat][dept][itemId] = tsSnap;
+                        const nextTs = JSON.parse(JSON.stringify(tsSnap || {}));
+                        // 変更された月は現在時刻のタイムスタンプに更新し、同期先へも確実に反映させる
+                        const allKeys = new Set([...Object.keys(prevObj), ...Object.keys(nextObj)]);
+                        allKeys.forEach(ym => {
+                            const oldV = prevObj[ym] || '';
+                            const newV = nextObj[ym] || '';
+                            if (oldV !== newV) {
+                                nextObj[ym] = newV;
+                                nextTs[ym] = undoNow;
+                            }
+                        });
+                        this.inputs[cat][dept][itemId] = nextObj;
+                        this.timestamps.inputs[cat][dept][itemId] = nextTs;
                     });
                     this.schedulePersist(true);
                     this.showToast(`↩️ 入力を元に戻しました（${batch.length}件）`);
@@ -2260,15 +2348,21 @@
                 cleanupOrphanData() {
                     let removed = 0;
                     const validIds = new Set();
+                    const validItemIdsFlat = new Set();
                     ['instruments', 'consumables'].forEach(cat => {
                         Object.keys(this.categories[cat] || {}).forEach(dept => {
-                            (this.categories[cat][dept] || []).forEach(i => validIds.add(`${cat}::${dept}::${i.id}`));
+                            (this.categories[cat][dept] || []).forEach(i => {
+                                validIds.add(`${cat}::${dept}::${i.id}`);
+                                validItemIdsFlat.add(i.id);
+                            });
                         });
                     });
                     ['instruments', 'consumables'].forEach(cat => {
+                        // inputs & timestamps.inputs
                         Object.keys(this.inputs[cat] || {}).forEach(dept => {
                             if (!this.categories[cat]?.[dept]) {
                                 delete this.inputs[cat][dept];
+                                if (this.timestamps.inputs?.[cat]?.[dept]) delete this.timestamps.inputs[cat][dept];
                                 removed++;
                                 return;
                             }
@@ -2288,10 +2382,39 @@
                                 }
                             });
                         });
+                        // checkDates & timestamps.checkDates
+                        Object.keys(this.checkDates[cat] || {}).forEach(dept => {
+                            if (!this.categories[cat]?.[dept]) {
+                                delete this.checkDates[cat][dept];
+                                if (this.timestamps.checkDates?.[cat]?.[dept]) delete this.timestamps.checkDates[cat][dept];
+                                removed++;
+                                return;
+                            }
+                            const cObj = this.checkDates[cat][dept];
+                            for (const ym in cObj) {
+                                if (cObj[ym] === '' && !(this.timestamps.checkDates?.[cat]?.[dept]?.[ym] > 0)) {
+                                    delete cObj[ym];
+                                    removed++;
+                                }
+                            }
+                        });
                     });
+                    // 削除済み物品の itemAlerts 掃除
+                    Object.keys(this.itemAlerts || {}).forEach(id => {
+                        if (!validItemIdsFlat.has(id)) {
+                            delete this.itemAlerts[id];
+                            if (this.timestamps.itemAlerts?.[id]) delete this.timestamps.itemAlerts[id];
+                            removed++;
+                        }
+                    });
+                    // 90日以上前の古い削除履歴を整理
+                    const cutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
+                    Object.keys(this.deletedItems || {}).forEach(k => { if ((this.deletedItems[k] || 0) < cutoff) { delete this.deletedItems[k]; removed++; } });
+                    Object.keys(this.deletedDepts || {}).forEach(k => { if ((this.deletedDepts[k] || 0) < cutoff) { delete this.deletedDepts[k]; removed++; } });
+
                     this.flushPersist();
                     this.openMenuModal();
-                    this.showToast(removed > 0 ? `🧹 削除済み物品の不要データ ${removed}件 を最適化しました` : '✨ データはすでに綺麗な状態です');
+                    this.showToast(removed > 0 ? `🧹 不要データ ${removed}件 を最適化しました` : '✨ データはすでに綺麗な状態です');
                 },
 
                 // ========== 🖨 A4 印刷プレビュー＆生成エンジン ==========
@@ -2347,34 +2470,32 @@
                     });
                     thead += `</tr></thead>`;
 
-                    let tbody = '<tbody>';
+                    const monthBases = months.map(ym => { const [cy, cm] = ym.split('-'); return new Date(parseInt(cy, 10), parseInt(cm, 10) - 1, 1); });
+                    const checkObjs = months.map((ym, i) => { const cs = this.getCheckDate(cat, dept, ym); return cs ? this.parseSmartDate(cs, monthBases[i], true) : null; });
+
+                    const tbodyParts = ['<tbody>'];
                     items.forEach(item => {
                         const bgStyle = (!this.printConfig.mono && item.color) ? ` style="background-color:${this.escapeHtml(item.color)};"` : '';
                         const alertBadge = (this.itemAlerts[item.id] && this.itemAlerts[item.id] !== 1) ? `<span class="ps-badge-tag">(${this.itemAlerts[item.id]}M)</span>` : '';
-                        tbody += `<tr><td class="ps-base">${this.escapeHtml(item.location || '-')}</td>`;
-                        tbody += `<td class="ps-left ps-base"${bgStyle}><strong>${this.escapeHtml(item.name)}</strong>${alertBadge}${(!showMemo && item.memo) ? `<div style="font-size:8px;color:#475569;">※${this.escapeHtml(item.memo)}</div>` : ''}</td>`;
-                        if (showMemo) tbody += `<td class="ps-left ps-base">${this.escapeHtml(item.memo || '')}</td>`;
+                        const { cells } = this.computeItemRowCells(cat, dept, item.id, months, monthBases, checkObjs);
+                        let tr = `<tr><td class="ps-base">${this.escapeHtml(item.location || '-')}</td>`;
+                        tr += `<td class="ps-left ps-base"${bgStyle}><strong>${this.escapeHtml(item.name)}</strong>${alertBadge}${(!showMemo && item.memo) ? `<div style="font-size:8px;color:#475569;">※${this.escapeHtml(item.memo)}</div>` : ''}</td>`;
+                        if (showMemo) tr += `<td class="ps-left ps-base">${this.escapeHtml(item.memo || '')}</td>`;
 
-                        months.forEach(ym => {
-                            const raw = this.getInputVal(cat, dept, item.id, ym);
-                            let disp = !raw ? (this.printConfig.hideDash ? '' : '-') : (raw === '→' ? '➡' : raw);
-                            let cls = 'ps-base';
-                            let tag = '';
-                            if (this.isChronologicalError(cat, dept, item.id, ym)) {
-                                cls = 'ps-cell-err';
-                                tag = this.printConfig.mono ? ' [逆]' : '';
-                            } else if (this.isExpiredCell(cat, dept, item.id, ym)) {
-                                cls = 'ps-cell-exp';
-                                tag = this.printConfig.mono ? ' ★切' : '';
-                            } else if (this.isAlert(cat, dept, item.id, ym)) {
-                                cls = 'ps-cell-warn';
-                                tag = this.printConfig.mono ? ' ▲' : '';
-                            }
-                            tbody += `<td class="${cls}">${this.escapeHtml(disp)}${tag}</td>`;
-                        });
-                        tbody += `</tr>`;
+                        for (let m = 0; m < months.length; m++) {
+                            const c = cells[m];
+                            const disp = !c.raw ? (this.printConfig.hideDash ? '' : '-') : (c.raw === '→' ? '➡' : c.raw);
+                            let cls = 'ps-base', tag = '';
+                            if (c.isErr) { cls = 'ps-cell-err'; tag = this.printConfig.mono ? ' [逆]' : ''; }
+                            else if (c.isExp) { cls = 'ps-cell-exp'; tag = this.printConfig.mono ? ' ★切' : ''; }
+                            else if (c.isWarn) { cls = 'ps-cell-warn'; tag = this.printConfig.mono ? ' ▲' : ''; }
+                            tr += `<td class="${cls}">${this.escapeHtml(disp)}${tag}</td>`;
+                        }
+                        tr += `</tr>`;
+                        tbodyParts.push(tr);
                     });
-                    tbody += '</tbody>';
+                    tbodyParts.push('</tbody>');
+                    const tbody = tbodyParts.join('');
 
                     const todayStr = new Date().toLocaleDateString('ja-JP');
                     const legendText = this.printConfig.mono
@@ -2389,7 +2510,7 @@
                                     <div class="ps-sub">${this.currentYear}年度（4月〜翌3月） / 登録物品数: ${items.length}件</div>
                                 </div>
                                 <div style="display:flex;align-items:flex-end;">
-                                    <div class="ps-meta">印刷日: ${todayStr}<br>${this.deviceName ? '端末: ' + this.escapeHtml(this.deviceName) : 'OP室滅菌管理 v39'}</div>
+                                    <div class="ps-meta">印刷日: ${todayStr}<br>${this.deviceName ? '端末: ' + this.escapeHtml(this.deviceName) : 'OP室滅菌管理 v41'}</div>
                                     ${this.buildSignBoxHtml()}
                                 </div>
                             </div>
@@ -2525,7 +2646,7 @@
                     this.saveSettings();
                     this.openPad('item', this.activeCat, this.activeTab, firstUnfilled.item, progYM);
                     this.$nextTick(() => {
-                        document.getElementById('row_' + firstUnfilled.item.id)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                        this.findRowElement(firstUnfilled.item.id)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
                     });
                 },
 
@@ -2575,7 +2696,7 @@
 
                 registerServiceWorker() {
                     if (!('serviceWorker' in navigator)) return;
-                    navigator.serviceWorker.register('./sw.js?v=39').then(reg => {
+                    navigator.serviceWorker.register('./sw.js?v=41').then(reg => {
                         this.swRegistration = reg;
                         if (reg.active) this.swReady = true;
                         if (reg.waiting) { this.waitingWorker = reg.waiting; this.updateAvailable = true; }
@@ -2610,7 +2731,7 @@
                         try {
                             await this.swRegistration.update();
                             setTimeout(() => {
-                                if (!this.updateAvailable) this.showToast('✅ 現在すでに最新版（v39）です');
+                                if (!this.updateAvailable) this.showToast('✅ 現在すでに最新版（v41）です');
                             }, 800);
                         } catch (e) { this.showToast('確認に失敗しました', 'error'); }
                     }
@@ -2709,7 +2830,18 @@
                     });
                     this.runEnvDiag();
                     window.addEventListener('beforeunload', () => this.flushPersist());
-                    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') this.flushPersist(); });
+                    document.addEventListener('visibilitychange', () => {
+                        if (document.visibilityState === 'hidden') {
+                            this.flushPersist();
+                        } else {
+                            const d = new Date();
+                            const ymNow = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+                            if (ymNow !== this.currentYM) {
+                                this.currentYM = ymNow;
+                                if (this.isSetupComplete) { this.renderTableBody(); this.recalcBadges(); }
+                            }
+                        }
+                    });
                     this.registerServiceWorker();
 
                     try {
@@ -2736,6 +2868,9 @@
                                 this.itemAlerts = JSON.parse(localStorage.getItem('op_item_alerts_v4') || '{}');
                                 const rawTs = JSON.parse(localStorage.getItem('op_timestamps_v15') || '{}');
                                 this.timestamps = { inputs: rawTs.inputs || {}, checkDates: rawTs.checkDates || {}, itemAlerts: rawTs.itemAlerts || {} };
+                                const rawDel = JSON.parse(localStorage.getItem('op_deletions_v40') || '{}');
+                                this.deletedItems = rawDel.items || {};
+                                this.deletedDepts = rawDel.depts || {};
                                 this.isSetupComplete = true;
                             } else {
                                 // 空のマスターが残っていた場合は自動で消去して初期セットアップ画面へ戻す
@@ -2772,7 +2907,7 @@
                     this.offlineCacheCount = 0;
                     if ('caches' in window) {
                         try {
-                            const cache = await caches.open('op-sterilization-v39');
+                            const cache = await caches.open('op-sterilization-v41');
                             const keys = await cache.keys();
                             this.offlineCacheCount = keys.length;
                         } catch (e) {}
@@ -2784,7 +2919,7 @@
                 exportSyncData(isMasterPack = false) {
                     this.flushPersist();
                     const syncData = {
-                        version: 39,
+                        version: 41,
                         isMasterPack: Boolean(isMasterPack),
                         deviceName: this.deviceName || (isMasterPack ? 'ホストPC' : '未設定端末'),
                         categories: this.categories,
@@ -2792,10 +2927,12 @@
                         checkDates: this.checkDates,
                         itemAlerts: this.itemAlerts,
                         timestamps: this.timestamps,
+                        deletedItems: this.deletedItems,
+                        deletedDepts: this.deletedDepts,
                         timestamp: new Date().toISOString()
                     };
                     const d = new Date();
-                    const ds = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}_${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
+                    const ds = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}_${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}${String(d.getSeconds()).padStart(2, '0')}`;
                     const safeDev = (this.deviceName || '').replace(/[\\/:*?"<>|\s]/g, '');
                     const filename = isMasterPack
                         ? `OP管理_ホスト正本_${ds}.json`
@@ -2812,7 +2949,7 @@
                 async shareSyncDataNative() {
                     this.flushPersist();
                     const syncData = {
-                        version: 39,
+                        version: 41,
                         isMasterPack: false,
                         deviceName: this.deviceName || 'Androidタブレット',
                         categories: this.categories,
@@ -2820,10 +2957,12 @@
                         checkDates: this.checkDates,
                         itemAlerts: this.itemAlerts,
                         timestamps: this.timestamps,
+                        deletedItems: this.deletedItems,
+                        deletedDepts: this.deletedDepts,
                         timestamp: new Date().toISOString()
                     };
                     const d = new Date();
-                    const ds = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}_${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
+                    const ds = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}_${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}${String(d.getSeconds()).padStart(2, '0')}`;
                     const safeDev = (this.deviceName || 'Android').replace(/[\\/:*?"<>|\s]/g, '');
                     const filename = `OP管理_${safeDev}_${ds}.json`;
                     try {
@@ -2844,14 +2983,39 @@
                     }
                 },
 
-                simulateMerge(parsedList, applyToLive = false) {
-                    const targetCats = applyToLive ? this.categories : JSON.parse(JSON.stringify(this.categories));
-                    const targetInputs = applyToLive ? this.inputs : JSON.parse(JSON.stringify(this.inputs));
-                    const targetChecks = applyToLive ? this.checkDates : JSON.parse(JSON.stringify(this.checkDates));
-                    const targetAlerts = applyToLive ? this.itemAlerts : JSON.parse(JSON.stringify(this.itemAlerts));
-                    const targetTs = applyToLive ? this.timestamps : JSON.parse(JSON.stringify(this.timestamps));
-                    let addedItems = 0, updatedMeta = 0, updatedCells = 0, updatedChecks = 0;
+                normalizeKeyStr(s) {
+                    return String(s || '').replace(/[\s　]+/g, '').toLowerCase();
+                },
+
+                simulateMerge(parsedList, applyToLive = false, forceIncoming = false) {
+                    const targetCats = applyToLive ? this.categories : JSON.parse(JSON.stringify(this.categories || { instruments: {}, consumables: {} }));
+                    const targetInputs = applyToLive ? this.inputs : JSON.parse(JSON.stringify(this.inputs || { instruments: {}, consumables: {} }));
+                    const targetChecks = applyToLive ? this.checkDates : JSON.parse(JSON.stringify(this.checkDates || { instruments: {}, consumables: {} }));
+                    const targetAlerts = applyToLive ? this.itemAlerts : JSON.parse(JSON.stringify(this.itemAlerts || {}));
+                    const targetTs = applyToLive ? this.timestamps : JSON.parse(JSON.stringify(this.timestamps || {}));
+                    const targetDelItems = applyToLive ? this.deletedItems : JSON.parse(JSON.stringify(this.deletedItems || {}));
+                    const targetDelDepts = applyToLive ? this.deletedDepts : JSON.parse(JSON.stringify(this.deletedDepts || {}));
+
+                    if (!targetTs.inputs) targetTs.inputs = {};
+                    if (!targetTs.checkDates) targetTs.checkDates = {};
+                    if (!targetTs.itemAlerts) targetTs.itemAlerts = {};
+
+                    let addedItems = 0, mappedByName = 0, deletedApplied = 0, updatedMeta = 0, updatedCells = 0, updatedChecks = 0;
                     const conflicts = [];
+                    const skippedCells = [];
+                    const touchedDeptCounts = {};
+                    const touchedFYs = new Set();
+
+                    const markTouched = (cat, dept, ym = null) => {
+                        const k = `${cat}::${dept}`;
+                        if (!touchedDeptCounts[k]) touchedDeptCounts[k] = { key: k, cat, dept, count: 0 };
+                        touchedDeptCounts[k].count++;
+                        if (ym && ym.includes('-')) {
+                            const [yStr, mStr] = ym.split('-');
+                            const y = parseInt(yStr, 10), m = parseInt(mStr, 10);
+                            if (!isNaN(y) && !isNaN(m)) touchedFYs.add(m < 4 ? y - 1 : y);
+                        }
+                    };
 
                     const itemNameLookup = (cat, dept, itemId) => {
                         const found = (targetCats[cat]?.[dept] || []).find(i => i.id === itemId);
@@ -2859,31 +3023,138 @@
                     };
 
                     parsedList.forEach(syncData => {
-                        const hasTs = Boolean(syncData.timestamps);
-                        const fileTs = new Date(syncData.timestamp || 0).getTime() || 0;
+                        const incTsObj = syncData.timestamps || null;
+                        const hasTs = Boolean(incTsObj && (Object.keys(incTsObj.inputs || {}).length > 0 || Object.keys(incTsObj.checkDates || {}).length > 0));
+                        const fileTs = new Date(syncData.timestamp || 0).getTime() || Date.now();
+                        const idMap = {}; // incoming itemId -> resolved local itemId
 
+                        // 0. 削除履歴（トゥームストーン）の合体
+                        if (syncData.deletedDepts) {
+                            Object.keys(syncData.deletedDepts).forEach(k => {
+                                const dt = syncData.deletedDepts[k] || 0;
+                                if (dt > (targetDelDepts[k] || 0)) {
+                                    targetDelDepts[k] = dt;
+                                    const [dCat, dDept] = k.split('::');
+                                    if (targetCats[dCat]?.[dDept]) {
+                                        // 削除時刻より新しいセル入力がローカルに無ければ削除反映
+                                        let hasNewerLocal = false;
+                                        const deptInpTs = targetTs.inputs?.[dCat]?.[dDept] || {};
+                                        for (const iid in deptInpTs) {
+                                            for (const ym in deptInpTs[iid]) {
+                                                if ((deptInpTs[iid][ym] || 0) > dt) { hasNewerLocal = true; break; }
+                                            }
+                                            if (hasNewerLocal) break;
+                                        }
+                                        if (!hasNewerLocal) {
+                                            delete targetCats[dCat][dDept];
+                                            deletedApplied++;
+                                        }
+                                    }
+                                }
+                            });
+                        }
+                        if (syncData.deletedItems) {
+                            Object.keys(syncData.deletedItems).forEach(k => {
+                                const dt = syncData.deletedItems[k] || 0;
+                                if (dt > (targetDelItems[k] || 0)) {
+                                    targetDelItems[k] = dt;
+                                    const parts = k.split('::');
+                                    if (parts.length >= 3) {
+                                        const dCat = parts[0], dDept = parts[1], dId = parts.slice(2).join('::');
+                                        const arr = targetCats[dCat]?.[dDept];
+                                        if (arr) {
+                                            const idx = arr.findIndex(i => i.id === dId);
+                                            if (idx !== -1 && (arr[idx].updatedAt || 0) < dt) {
+                                                arr.splice(idx, 1);
+                                                deletedApplied++;
+                                            }
+                                        }
+                                    }
+                                }
+                            });
+                        }
+
+                        // 1. マスターの合体（ID一致 → 同科内の場所+物品名一致 → 新規追加、削除済みゾンビ復活防止）
                         ['instruments', 'consumables'].forEach(cat => {
                             if (!syncData.categories?.[cat]) return;
                             if (!targetCats[cat]) targetCats[cat] = {};
                             Object.keys(syncData.categories[cat]).forEach(dept => {
+                                const deptDelTs = targetDelDepts[`${cat}::${dept}`] || 0;
+                                // 削除済みの科は、削除時刻より新しい入力がある場合のみ復活許可
+                                if (deptDelTs > 0 && !targetCats[cat][dept]) {
+                                    let hasNewerInIncoming = false;
+                                    const incDeptTs = incTsObj?.inputs?.[cat]?.[dept] || {};
+                                    for (const iid in incDeptTs) {
+                                        for (const ym in incDeptTs[iid]) {
+                                            if ((incDeptTs[iid][ym] || 0) > deptDelTs) { hasNewerInIncoming = true; break; }
+                                        }
+                                        if (hasNewerInIncoming) break;
+                                    }
+                                    if (!hasNewerInIncoming) return;
+                                }
+
                                 if (!targetCats[cat][dept]) {
                                     targetCats[cat][dept] = JSON.parse(JSON.stringify(syncData.categories[cat][dept]));
                                     addedItems += syncData.categories[cat][dept].length;
+                                    markTouched(cat, dept);
                                 } else {
-                                    const localIds = targetCats[cat][dept].map(i => i.id);
+                                    const localList = targetCats[cat][dept];
+                                    const localIdIndex = new Map();
+                                    const localLocNameIndex = new Map();
+                                    const localNameBuckets = new Map();
+
+                                    localList.forEach((it, idx) => {
+                                        localIdIndex.set(it.id, idx);
+                                        const lnKey = `${this.normalizeKeyStr(it.location)}||${this.normalizeKeyStr(it.name)}`;
+                                        if (!localLocNameIndex.has(lnKey)) localLocNameIndex.set(lnKey, idx);
+                                        const nKey = this.normalizeKeyStr(it.name);
+                                        if (!localNameBuckets.has(nKey)) localNameBuckets.set(nKey, []);
+                                        localNameBuckets.get(nKey).push(idx);
+                                    });
+
                                     syncData.categories[cat][dept].forEach(incItem => {
-                                        const idx = localIds.indexOf(incItem.id);
+                                        const itemDelTs = targetDelItems[`${cat}::${dept}::${incItem.id}`] || 0;
+                                        let idx = localIdIndex.has(incItem.id) ? localIdIndex.get(incItem.id) : -1;
+
+                                        // ID不一致でも、同じ科内の「場所+物品名」一致、または科内で一意の物品名一致があれば紐付け（重複・同期漏れ防止）
+                                        if (idx === -1 && itemDelTs === 0) {
+                                            const lnKey = `${this.normalizeKeyStr(incItem.location)}||${this.normalizeKeyStr(incItem.name)}`;
+                                            if (localLocNameIndex.has(lnKey)) {
+                                                idx = localLocNameIndex.get(lnKey);
+                                                idMap[`${cat}::${dept}::${incItem.id}`] = localList[idx].id;
+                                                mappedByName++;
+                                            } else {
+                                                const nKey = this.normalizeKeyStr(incItem.name);
+                                                const bucket = localNameBuckets.get(nKey);
+                                                if (bucket && bucket.length === 1) {
+                                                    idx = bucket[0];
+                                                    idMap[`${cat}::${dept}::${incItem.id}`] = localList[idx].id;
+                                                    mappedByName++;
+                                                }
+                                            }
+                                        }
+
                                         if (idx === -1) {
-                                            targetCats[cat][dept].push(JSON.parse(JSON.stringify(incItem)));
-                                            localIds.push(incItem.id);
+                                            // 削除済みトゥームストーンより古い物品はゾンビ復活させない
+                                            if (itemDelTs > 0 && (incItem.updatedAt || 0) <= itemDelTs) return;
+                                            const copy = JSON.parse(JSON.stringify(incItem));
+                                            const newIdx = localList.length;
+                                            localList.push(copy);
+                                            localIdIndex.set(copy.id, newIdx);
                                             addedItems++;
+                                            markTouched(cat, dept);
                                         } else {
-                                            const loc = targetCats[cat][dept][idx];
+                                            const loc = localList[idx];
                                             const incUpd = incItem.updatedAt || 0, locUpd = loc.updatedAt || 0;
-                                            if ((incUpd > 0 && incUpd >= locUpd) || (incUpd === 0 && locUpd === 0 && fileTs > 0)) {
-                                                if (loc.name !== incItem.name || loc.location !== incItem.location || (loc.color || '') !== (incItem.color || '') || (loc.memo || '') !== (incItem.memo || '')) {
+                                            if (forceIncoming || (incUpd > 0 && incUpd >= locUpd) || (incUpd === 0 && locUpd === 0 && fileTs > 0)) {
+                                                const nextName = incItem.name || loc.name;
+                                                const nextLoc = incItem.location || loc.location;
+                                                const nextColor = incItem.color !== undefined ? incItem.color : (loc.color || '');
+                                                const nextMemo = incItem.memo !== undefined ? incItem.memo : (loc.memo || '');
+                                                if (loc.name !== nextName || loc.location !== nextLoc || (loc.color || '') !== (nextColor || '') || (loc.memo || '') !== (nextMemo || '')) {
                                                     updatedMeta++;
-                                                    targetCats[cat][dept][idx] = { ...loc, ...incItem };
+                                                    localList[idx] = { ...loc, name: nextName, location: nextLoc, color: nextColor, memo: nextMemo, updatedAt: Math.max(incUpd, locUpd) };
+                                                    markTouched(cat, dept);
                                                 }
                                             }
                                         }
@@ -2892,93 +3163,159 @@
                             });
                         });
 
+                        // 2. 入力データのスマート合体（タイムスタンプ比較＋時計ズレ対策＋見送り可視化）
                         ['instruments', 'consumables'].forEach(cat => {
                             if (!syncData.inputs?.[cat]) return;
                             if (!targetInputs[cat]) targetInputs[cat] = {};
                             if (!targetTs.inputs[cat]) targetTs.inputs[cat] = {};
                             Object.keys(syncData.inputs[cat]).forEach(dept => {
+                                if (!targetCats[cat]?.[dept]) return; // 削除済みの科の入力は取り込まない
                                 if (!targetInputs[cat][dept]) targetInputs[cat][dept] = {};
                                 if (!targetTs.inputs[cat][dept]) targetTs.inputs[cat][dept] = {};
-                                Object.keys(syncData.inputs[cat][dept]).forEach(itemId => {
+                                Object.keys(syncData.inputs[cat][dept]).forEach(rawItemId => {
+                                    const itemId = idMap[`${cat}::${dept}::${rawItemId}`] || rawItemId;
                                     if (!targetInputs[cat][dept][itemId]) targetInputs[cat][dept][itemId] = {};
                                     if (!targetTs.inputs[cat][dept][itemId]) targetTs.inputs[cat][dept][itemId] = {};
-                                    Object.keys(syncData.inputs[cat][dept][itemId]).forEach(ym => {
-                                        const incVal = syncData.inputs[cat][dept][itemId][ym];
+                                    Object.keys(syncData.inputs[cat][dept][rawItemId]).forEach(ym => {
+                                        const incVal = syncData.inputs[cat][dept][rawItemId][ym] || '';
                                         const locVal = targetInputs[cat][dept][itemId][ym] || '';
-                                        if (hasTs) {
-                                            const incTs = syncData.timestamps?.inputs?.[cat]?.[dept]?.[itemId]?.[ym] || 0;
-                                            const locTs = targetTs.inputs[cat][dept][itemId][ym] || 0;
-                                            if (incTs > 0 && incTs >= locTs) {
-                                                if (locVal !== incVal) {
-                                                    if (locVal && incVal) {
-                                                        conflicts.push({ key: `${cat}_${dept}_${itemId}_${ym}_${conflicts.length}`, dept, itemName: itemNameLookup(cat, dept, itemId), ym, locVal, incVal });
-                                                    }
-                                                    updatedCells++;
-                                                }
-                                                targetInputs[cat][dept][itemId][ym] = incVal;
-                                                targetTs.inputs[cat][dept][itemId][ym] = incTs;
-                                            } else if (incTs === 0 && incVal && !locVal) {
-                                                targetInputs[cat][dept][itemId][ym] = incVal;
-                                                updatedCells++;
+                                        const incTs = incTsObj?.inputs?.[cat]?.[dept]?.[rawItemId]?.[ym] || 0;
+                                        const locTs = targetTs.inputs[cat][dept][itemId][ym] || 0;
+
+                                        // 値も完全に同じならタイムスタンプだけ新しい方へ揃える
+                                        if (incVal === locVal) {
+                                            if (incTs > locTs) targetTs.inputs[cat][dept][itemId][ym] = incTs;
+                                            return;
+                                        }
+
+                                        let shouldApply = false;
+                                        let nextTs = Math.max(incTs, locTs);
+
+                                        if (forceIncoming) {
+                                            // 強制優先モード：明示的削除(incTs>0)または値ありをすべて優先反映
+                                            if (incVal !== '' || incTs > 0) {
+                                                shouldApply = true;
+                                                nextTs = Math.max(Date.now(), incTs, locTs + 1);
                                             }
-                                        } else if (incVal) {
-                                            if (locVal !== incVal) {
-                                                if (locVal && incVal) conflicts.push({ key: `${cat}_${dept}_${itemId}_${ym}_${conflicts.length}`, dept, itemName: itemNameLookup(cat, dept, itemId), ym, locVal, incVal });
-                                                updatedCells++;
+                                        } else if (incTs > 0 && incTs >= locTs) {
+                                            shouldApply = true;
+                                            nextTs = incTs;
+                                        } else if (incTs > 0 && incTs < locTs) {
+                                            // 端末側の方が新しいタイムスタンプを持っている → 見送り明細に記録して可視化
+                                            skippedCells.push({
+                                                key: `sk_${cat}_${dept}_${itemId}_${ym}_${skippedCells.length}`,
+                                                dept, itemName: itemNameLookup(cat, dept, itemId), ym, locVal, incVal
+                                            });
+                                        } else if (incTs === 0 && incVal !== '') {
+                                            // レガシーデータ（タイムスタンプなし）の取り込み
+                                            if (!locVal) {
+                                                shouldApply = true;
+                                                nextTs = hasTs ? 0 : fileTs;
+                                            } else if (locTs === 0) {
+                                                // 双方タイムスタンプ無しのレガシー競合 → 読み込みファイル側を採用し競合表示
+                                                shouldApply = true;
+                                                nextTs = fileTs;
+                                            } else {
+                                                skippedCells.push({
+                                                    key: `sk_${cat}_${dept}_${itemId}_${ym}_${skippedCells.length}`,
+                                                    dept, itemName: itemNameLookup(cat, dept, itemId), ym, locVal, incVal
+                                                });
+                                            }
+                                        }
+
+                                        if (shouldApply) {
+                                            if (locVal && incVal) {
+                                                conflicts.push({
+                                                    key: `cf_${cat}_${dept}_${itemId}_${ym}_${conflicts.length}`,
+                                                    dept, itemName: itemNameLookup(cat, dept, itemId), ym, locVal, incVal
+                                                });
                                             }
                                             targetInputs[cat][dept][itemId][ym] = incVal;
+                                            if (nextTs > 0) targetTs.inputs[cat][dept][itemId][ym] = nextTs;
+                                            updatedCells++;
+                                            markTouched(cat, dept, ym);
                                         }
                                     });
                                 });
                             });
                         });
 
+                        // 3. 確認日のスマート合体
                         ['instruments', 'consumables'].forEach(cat => {
                             if (!syncData.checkDates?.[cat]) return;
                             if (!targetChecks[cat]) targetChecks[cat] = {};
                             if (!targetTs.checkDates[cat]) targetTs.checkDates[cat] = {};
                             Object.keys(syncData.checkDates[cat]).forEach(dept => {
+                                if (!targetCats[cat]?.[dept]) return;
                                 if (!targetChecks[cat][dept]) targetChecks[cat][dept] = {};
                                 if (!targetTs.checkDates[cat][dept]) targetTs.checkDates[cat][dept] = {};
                                 Object.keys(syncData.checkDates[cat][dept]).forEach(ym => {
-                                    const incVal = syncData.checkDates[cat][dept][ym];
+                                    const incVal = syncData.checkDates[cat][dept][ym] || '';
                                     const locVal = targetChecks[cat][dept][ym] || '';
-                                    if (hasTs) {
-                                        const incTs = syncData.timestamps?.checkDates?.[cat]?.[dept]?.[ym] || 0;
-                                        const locTs = targetTs.checkDates[cat][dept][ym] || 0;
-                                        if (incTs > 0 && incTs >= locTs) {
-                                            if (locVal !== incVal) updatedChecks++;
-                                            targetChecks[cat][dept][ym] = incVal;
-                                            targetTs.checkDates[cat][dept][ym] = incTs;
-                                        } else if (incTs === 0 && incVal && !locVal) {
-                                            targetChecks[cat][dept][ym] = incVal;
-                                            updatedChecks++;
-                                        }
-                                    } else if (incVal) {
-                                        if (locVal !== incVal) updatedChecks++;
+                                    const incTs = incTsObj?.checkDates?.[cat]?.[dept]?.[ym] || 0;
+                                    const locTs = targetTs.checkDates[cat][dept][ym] || 0;
+                                    if (incVal === locVal) {
+                                        if (incTs > locTs) targetTs.checkDates[cat][dept][ym] = incTs;
+                                        return;
+                                    }
+                                    let shouldApply = false;
+                                    let nextTs = Math.max(incTs, locTs);
+                                    if (forceIncoming && (incVal !== '' || incTs > 0)) {
+                                        shouldApply = true;
+                                        nextTs = Math.max(Date.now(), incTs, locTs + 1);
+                                    } else if (incTs > 0 && incTs >= locTs) {
+                                        shouldApply = true;
+                                        nextTs = incTs;
+                                    } else if (incTs === 0 && incVal !== '' && (!locVal || locTs === 0)) {
+                                        shouldApply = true;
+                                        nextTs = locVal ? fileTs : 0;
+                                    }
+                                    if (shouldApply) {
                                         targetChecks[cat][dept][ym] = incVal;
+                                        if (nextTs > 0) targetTs.checkDates[cat][dept][ym] = nextTs;
+                                        updatedChecks++;
+                                        markTouched(cat, dept, ym);
                                     }
                                 });
                             });
                         });
 
+                        // 4. 個別アラート設定の合体（IDマッピング対応）
                         if (syncData.itemAlerts) {
-                            if (!targetTs.itemAlerts) targetTs.itemAlerts = {};
-                            const incAlertTsMap = syncData.timestamps?.itemAlerts || {};
-                            Object.keys(syncData.itemAlerts).forEach(id => {
-                                const incVal = syncData.itemAlerts[id];
-                                const incTs = incAlertTsMap[id] || 0;
+                            const incAlertTsMap = incTsObj?.itemAlerts || {};
+                            // 逆引き用: rawId -> mappedId
+                            const flatIdMap = {};
+                            Object.keys(idMap).forEach(k => {
+                                const parts = k.split('::');
+                                flatIdMap[parts.slice(2).join('::')] = idMap[k];
+                            });
+                            Object.keys(syncData.itemAlerts).forEach(rawId => {
+                                const id = flatIdMap[rawId] || rawId;
+                                const incVal = syncData.itemAlerts[rawId];
+                                const incTs = incAlertTsMap[rawId] || 0;
                                 const locTs = targetTs.itemAlerts[id] || 0;
-                                if (incTs > 0 && incTs >= locTs) {
+                                if (forceIncoming || (incTs > 0 && incTs >= locTs)) {
                                     targetAlerts[id] = incVal;
-                                    targetTs.itemAlerts[id] = incTs;
+                                    targetTs.itemAlerts[id] = forceIncoming ? Math.max(Date.now(), incTs) : incTs;
                                 } else if (incTs === 0 && locTs === 0 && (targetAlerts[id] === undefined || incVal !== 1)) {
                                     targetAlerts[id] = incVal;
                                 }
                             });
                         }
                     });
-                    return { addedItems, updatedMeta, updatedCells, updatedChecks, conflicts };
+
+                    const touchedDepts = Object.values(touchedDeptCounts).sort((a, b) => b.count - a.count);
+                    let otherFY = null;
+                    if (touchedFYs.size > 0 && !touchedFYs.has(this.currentYear)) {
+                        otherFY = Math.max(...Array.from(touchedFYs));
+                    }
+                    return { addedItems, mappedByName, deletedApplied, updatedMeta, updatedCells, updatedChecks, conflicts, skippedCells, touchedDepts, otherFY };
+                },
+
+                recalcSyncPreview() {
+                    if (!this.syncPreview.parsedList.length) return;
+                    const stats = this.simulateMerge(this.syncPreview.parsedList, false, this.syncPreview.forceIncoming);
+                    Object.assign(this.syncPreview, stats);
                 },
 
                 async previewSyncFiles(fileList) {
@@ -2990,7 +3327,7 @@
                             r.onload = e => {
                                 try {
                                     const obj = JSON.parse(e.target.result);
-                                    if (!obj.categories) reject(new Error('Invalid'));
+                                    if (!obj || typeof obj !== 'object' || !obj.categories) reject(new Error('Invalid'));
                                     else resolve({ file, data: obj });
                                 } catch (err) { reject(err); }
                             };
@@ -3000,26 +3337,28 @@
 
                         loaded.sort((a, b) => new Date(a.data.timestamp || 0) - new Date(b.data.timestamp || 0));
                         const parsedList = loaded.map(x => x.data);
-                        const stats = this.simulateMerge(parsedList, false);
+                        const stats = this.simulateMerge(parsedList, false, false);
 
-                        const fileMeta = loaded.map(({ file, data }) => {
+                        const fileMeta = loaded.map(({ file, data }, idx) => {
                             const dt = data.timestamp ? new Date(data.timestamp) : null;
                             const timeLabel = dt && !isNaN(dt)
                                 ? `${dt.getMonth() + 1}/${dt.getDate()} ${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`
                                 : '日時不明';
-                            return { name: file.name, deviceName: data.deviceName || '端末名なし', timeLabel };
+                            return { key: `${idx}_${file.name}`, name: file.name, deviceName: data.deviceName || '端末名なし', timeLabel };
                         });
 
                         const isSingleMasterPack = loaded.length === 1 && (Boolean(loaded[0].data.isMasterPack) || loaded[0].file.name.includes('ホスト正本'));
                         this.syncPreview = {
                             show: true,
                             mode: isSingleMasterPack ? 'replace' : 'merge',
+                            forceIncoming: false,
                             detectedMasterPack: isSingleMasterPack,
                             files: fileMeta,
                             parsedList,
                             ...stats
                         };
                     } catch (err) {
+                        console.error('同期ファイル読込エラー:', err);
                         this.showToast('❌ 同期ファイル（.json）の読み込みに失敗しました', 'error');
                     }
                 },
@@ -3027,6 +3366,7 @@
                 commitSyncPreview() {
                     if (!this.syncPreview.parsedList.length) return;
                     const mode = this.syncPreview.mode;
+                    const forceIncoming = Boolean(this.syncPreview.forceIncoming);
 
                     this.lastSyncBackup = JSON.parse(JSON.stringify({
                         categories: this.categories,
@@ -3034,10 +3374,12 @@
                         checkDates: this.checkDates,
                         itemAlerts: this.itemAlerts,
                         timestamps: this.timestamps,
+                        deletedItems: this.deletedItems,
+                        deletedDepts: this.deletedDepts,
                         isSetupComplete: this.isSetupComplete
                     }));
 
-                    let stats = { addedItems: 0, updatedCells: 0, updatedChecks: 0 };
+                    let stats = { addedItems: 0, deletedApplied: 0, updatedCells: 0, updatedChecks: 0, touchedDepts: [], otherFY: null };
                     const fileCount = this.syncPreview.files.length;
                     const sourceNames = this.syncPreview.files.map(f => f.deviceName).join(', ');
 
@@ -3047,13 +3389,19 @@
                         this.inputs = src.inputs || { instruments: {}, consumables: {} };
                         this.checkDates = src.checkDates || { instruments: {}, consumables: {} };
                         this.itemAlerts = src.itemAlerts || {};
-                        const st = src.timestamps || {}; this.timestamps = { inputs: st.inputs || {}, checkDates: st.checkDates || {}, itemAlerts: st.itemAlerts || {} };
+                        const st = src.timestamps || {};
+                        this.timestamps = { inputs: st.inputs || {}, checkDates: st.checkDates || {}, itemAlerts: st.itemAlerts || {} };
+                        this.deletedItems = src.deletedItems || {};
+                        this.deletedDepts = src.deletedDepts || {};
                     } else {
-                        stats = this.simulateMerge(this.syncPreview.parsedList, true);
+                        stats = this.simulateMerge(this.syncPreview.parsedList, true, forceIncoming);
                         this.categories = JSON.parse(JSON.stringify(this.categories));
                         this.inputs = JSON.parse(JSON.stringify(this.inputs));
                         this.checkDates = JSON.parse(JSON.stringify(this.checkDates));
+                        this.itemAlerts = JSON.parse(JSON.stringify(this.itemAlerts));
                         this.timestamps = JSON.parse(JSON.stringify(this.timestamps));
+                        this.deletedItems = JSON.parse(JSON.stringify(this.deletedItems));
+                        this.deletedDepts = JSON.parse(JSON.stringify(this.deletedDepts));
                     }
 
                     this.syncPreview.show = false;
@@ -3084,7 +3432,17 @@
                         this.recalcBadges();
                     });
 
-                    this.syncSummary = { show: true, mode, files: fileCount, addedItems: stats.addedItems, updatedCells: stats.updatedCells, updatedChecks: stats.updatedChecks };
+                    this.syncSummary = {
+                        show: true,
+                        mode,
+                        files: fileCount,
+                        addedItems: stats.addedItems,
+                        deletedApplied: stats.deletedApplied,
+                        updatedCells: stats.updatedCells,
+                        updatedChecks: stats.updatedChecks,
+                        touchedDepts: stats.touchedDepts || [],
+                        otherFY: stats.otherFY || null
+                    };
                 },
 
                 undoLastSync() {
@@ -3093,6 +3451,9 @@
                     Object.assign(this, this.lastSyncBackup);
                     this.lastSyncBackup = null;
                     this.syncDeptLists();
+                    if (!this.activeCat || !this.activeTab || !this.categories[this.activeCat]?.[this.activeTab]) {
+                        this.setDefaultActiveTab();
+                    }
                     this.refreshDeptLocations();
                     this.flushPersist();
                     this.$nextTick(() => {
@@ -3114,8 +3475,10 @@
                     this.checkDates = { instruments: {}, consumables: {} };
                     this.itemAlerts = {};
                     this.timestamps = { inputs: {}, checkDates: {}, itemAlerts: {} };
+                    this.deletedItems = {};
+                    this.deletedDepts = {};
                     this.isSetupComplete = false;
-                    ['op_master_data_v4', 'op_inputs_v4', 'op_check_dates_v4', 'op_item_alerts_v4', 'op_timestamps_v15'].forEach(k => localStorage.removeItem(k));
+                    ['op_master_data_v4', 'op_inputs_v4', 'op_check_dates_v4', 'op_item_alerts_v4', 'op_timestamps_v15', 'op_deletions_v40'].forEach(k => localStorage.removeItem(k));
                     this.hasUnsavedExport = false;
                     this.saveSettings();
                     setTimeout(() => location.reload(), 150);
@@ -3123,12 +3486,26 @@
 
                 saveStateForUndo() {
                     if (this.history.length >= 15) this.history.shift();
-                    this.history.push(JSON.parse(JSON.stringify(this.categories)));
+                    this.history.push(JSON.parse(JSON.stringify({
+                        categories: this.categories,
+                        deletedItems: this.deletedItems,
+                        deletedDepts: this.deletedDepts
+                    })));
                 },
                 undo() {
                     if (this.history.length === 0) return;
-                    this.categories = this.history.pop();
+                    const snap = this.history.pop();
+                    if (snap && snap.categories) {
+                        this.categories = snap.categories;
+                        this.deletedItems = snap.deletedItems || {};
+                        this.deletedDepts = snap.deletedDepts || {};
+                    } else {
+                        this.categories = snap;
+                    }
                     this.syncDeptLists();
+                    if (!this.activeCat || !this.activeTab || !this.categories[this.activeCat]?.[this.activeTab]) {
+                        this.setDefaultActiveTab();
+                    }
                     this.refreshDeptLocations();
                     this.schedulePersist(true);
                     this.showToast('↩️ 直前の編集を取り消しました');
@@ -3188,6 +3565,7 @@
                     if (this.deptModal.mode === 'add') {
                         if (this.categories[cat][name]) { this.showToast('⚠️ 同名の科目が既に存在します', 'warn'); return; }
                         this.saveStateForUndo();
+                        delete this.deletedDepts[`${cat}::${name}`];
                         this.categories[cat][name] = [];
                         this.syncDeptLists();
                         this.switchTab(cat, name);
@@ -3200,6 +3578,16 @@
                         if (name === oldName) { this.deptModal.show = false; return; }
                         if (this.categories[cat][name]) { this.showToast('⚠️ 同名の科目が既に存在します', 'warn'); return; }
                         this.saveStateForUndo();
+                        delete this.deletedDepts[`${cat}::${name}`];
+                        this.deletedDepts[`${cat}::${oldName}`] = Date.now();
+                        const oldDelPrefix = `${cat}::${oldName}::`;
+                        const newDelPrefix = `${cat}::${name}::`;
+                        Object.keys(this.deletedItems || {}).forEach(k => {
+                            if (k.startsWith(oldDelPrefix)) {
+                                this.deletedItems[newDelPrefix + k.slice(oldDelPrefix.length)] = this.deletedItems[k];
+                                delete this.deletedItems[k];
+                            }
+                        });
                         const newObj = {};
                         Object.keys(this.categories[cat]).forEach(k => { newObj[k === oldName ? name : k] = this.categories[cat][k]; });
                         this.categories[cat] = newObj;
@@ -3221,6 +3609,7 @@
                     if (!this.activeCat || !this.activeTab) return;
                     if (!confirm(`科目「${this.activeTab}」を削除しますか？`)) return;
                     this.saveStateForUndo();
+                    this.deletedDepts[`${this.activeCat}::${this.activeTab}`] = Date.now();
                     delete this.categories[this.activeCat][this.activeTab];
                     this.syncDeptLists();
                     this.setDefaultActiveTab();
@@ -3272,11 +3661,13 @@
                     chkRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEFCE8' } };
                     chkRow.alignment = { vertical: 'middle', horizontal: 'center' };
 
+                    const months = this.displayMonths;
+                    const monthBases = months.map(ym => { const [cy, cm] = ym.split('-'); return new Date(parseInt(cy, 10), parseInt(cm, 10) - 1, 1); });
+                    const checkObjs = months.map((ym, i) => { const cs = this.getCheckDate(cat, dept, ym); return cs ? this.parseSmartDate(cs, monthBases[i], true) : null; });
+
                     (this.categories[cat]?.[dept] || []).forEach(item => {
-                        const rowVals = [item.location || '-', item.name, item.memo || '', ...this.displayMonths.map(ym => {
-                            const v = this.getInputVal(cat, dept, item.id, ym);
-                            return v === '→' ? '➡' : v;
-                        })];
+                        const { cells } = this.computeItemRowCells(cat, dept, item.id, months, monthBases, checkObjs);
+                        const rowVals = [item.location || '-', item.name, item.memo || '', ...cells.map(c => c.raw === '→' ? '➡' : c.raw)];
                         const row = ws.addRow(rowVals);
                         row.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
                         row.getCell(2).alignment = { vertical: 'middle', horizontal: 'left', wrapText: true };
@@ -3285,19 +3676,20 @@
                         if (item.color?.startsWith('#') && item.color.length === 7) {
                             row.getCell(2).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + item.color.slice(1).toUpperCase() } };
                         }
-                        this.displayMonths.forEach((ym, idx) => {
+                        for (let idx = 0; idx < cells.length; idx++) {
+                            const c = cells[idx];
                             const cell = row.getCell(4 + idx);
-                            if (this.isChronologicalError(cat, dept, item.id, ym)) {
+                            if (c.isErr) {
                                 cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF22C55E' } };
                                 cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-                            } else if (this.isExpiredCell(cat, dept, item.id, ym)) {
+                            } else if (c.isExp) {
                                 cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEF4444' } };
                                 cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-                            } else if (this.isAlert(cat, dept, item.id, ym)) {
+                            } else if (c.isWarn) {
                                 cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFDE047' } };
                                 cell.font = { bold: true, color: { argb: 'FF713F12' } };
                             }
-                        });
+                        }
                     });
 
                     ws.columns = [{ width: 14 }, { width: 32 }, { width: 16 }, ...this.displayMonths.map(() => ({ width: 10 }))];
@@ -3478,9 +3870,13 @@
                 },
 
                 removeItem(cat, dept, index) {
-                    const name = this.categories[cat][dept][index]?.name || 'この物品';
+                    const item = this.categories[cat]?.[dept]?.[index];
+                    const name = item?.name || 'この物品';
                     if (confirm(`「${name}」を削除しますか？`)) {
                         this.saveStateForUndo();
+                        if (item?.id) {
+                            this.deletedItems[`${cat}::${dept}::${item.id}`] = Date.now();
+                        }
                         this.categories[cat][dept].splice(index, 1);
                         this.refreshDeptLocations();
                         this.schedulePersist(true, cat, dept);
@@ -3526,8 +3922,20 @@
                             }
 
                             let items = [], currentLoc = '';
-                            const noise = ['滅菌期限', '～', '/', 'まで', '期限の切れ', '管理者へ', '月', '日', '確認日'];
-                            const exactNoise = ['商品名', '器械名/セット名', '器械名', 'セット名', '物品名', '薬品名', '場所'];
+                            const phraseNoise = ['滅菌期限', '期限の切れ', '管理者へ', 'チェックリスト', '確認日'];
+                            const exactNoise = new Set(['商品名', '器械名/セット名', '器械名', 'セット名', '物品名', '薬品名', '場所', '備考', 'メモ', '有効期限', '月', '日']);
+                            const isNoiseItem = (s) => {
+                                if (!s || s === 'undefined' || s.length < 2) return true;
+                                if (!isNaN(s)) return true;
+                                if (exactNoise.has(s)) return true;
+                                if (phraseNoise.some(n => s.includes(n))) return true;
+                                // 「4月」「12月」「2026/4/1」「4/15」「〜まで」などヘッダー・日付単独のみ除外（3/0ナイロンや半月板は通す）
+                                if (/^\d{1,2}\s*月$/.test(s)) return true;
+                                if (/^\d{2,4}\s*[\/年-]\s*\d{1,2}(\s*[\/月-]\s*\d{1,2}日?)?$/.test(s)) return true;
+                                if (/^\d{1,2}\s*\/\s*[1-9]\d?$/.test(s)) return true;
+                                if (/^[～〜\-－・]+$/.test(s) || /まで$/.test(s)) return true;
+                                return false;
+                            };
                             const extractColor = (rIdx, cIdx) => {
                                 if (!exceljsWb) return '';
                                 try {
@@ -3545,7 +3953,7 @@
                                     if (!json[r]) continue;
                                     let lv = String(json[r][locCol] || '').trim(), iv = String(json[r][itemCol] || '').trim();
                                     if (lv && lv !== 'undefined') currentLoc = lv.replace(/\n/g, ' ');
-                                    if (iv && iv !== 'undefined' && !noise.some(n => iv.includes(n)) && !exactNoise.includes(iv) && isNaN(iv) && iv.length >= 2 && !iv.includes('チェックリスト')) {
+                                    if (!isNoiseItem(iv)) {
                                         items.push({ id: `${pfix}${currentLoc}_${iv}_${r}`, location: currentLoc || '-', name: iv, color: extractColor(r, itemCol), memo: '', updatedAt: 0 });
                                     }
                                 }
@@ -3555,7 +3963,7 @@
                                     let cnt = 0;
                                     for (let r = 0; r < json.length; r++) {
                                         const x = String(json[r]?.[ci] || '').trim();
-                                        if (x && isNaN(x) && x.length >= 2 && !x.includes('チェックリスト') && !noise.some(n => x.includes(n))) cnt++;
+                                        if (!isNoiseItem(x)) cnt++;
                                     }
                                     if (cnt > maxItems) { maxItems = cnt; bestCol = ci; }
                                 }
@@ -3563,7 +3971,7 @@
                                     const seen = new Set();
                                     for (let r = 0; r < json.length; r++) {
                                         let iv = String(json[r]?.[bestCol] || '').trim();
-                                        if (iv && iv !== 'undefined' && !exactNoise.includes(iv) && !noise.some(n => iv.includes(n)) && isNaN(iv) && iv.length >= 2 && !iv.includes('チェックリスト') && !seen.has(iv)) {
+                                        if (!isNoiseItem(iv) && !seen.has(iv)) {
                                             seen.add(iv);
                                             items.push({ id: `${pfix}none_${iv}_${r}`, location: '-', name: iv, color: extractColor(r, bestCol), memo: '', updatedAt: 0 });
                                         }
@@ -3615,7 +4023,7 @@
                     }
                     const nextItem = rows[nextIdx].item;
                     this.openPad('item', this.padTarget.cat, this.padTarget.dept, nextItem, this.padTarget.month);
-                    this.$nextTick(() => { document.getElementById('row_' + nextItem.id)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+                    this.$nextTick(() => { this.findRowElement(nextItem.id)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
                     return true;
                 },
 
@@ -3624,10 +4032,20 @@
                     if (!this.padTarget || this.padTarget.type !== 'item') return;
                     const base = this.getCheckDateObj(this.padTarget.cat, this.padTarget.dept, this.padTarget.month) || new Date();
                     const d = this.addMonthsSafe(base, monthsToAdd);
-                    const formatted = monthsToAdd >= 12
+                    const needsYear = monthsToAdd >= 12 || d.getFullYear() !== base.getFullYear();
+                    const formatted = needsYear
                         ? `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`
                         : `${d.getMonth() + 1}/${d.getDate()}`;
                     this.saveAndAutoFill(formatted);
+                },
+
+                selectYear(y) {
+                    this.cancelPadAutoClose();
+                    this.selectedYear = y;
+                    if (this.selectedDay && this.selectedDay > this.maxDayForSelectedMonth) {
+                        this.selectedDay = this.maxDayForSelectedMonth;
+                    }
+                    this.calendarDate = '';
                 },
 
                 selectEndOfMonth() {
@@ -3789,7 +4207,7 @@
                     if (!actualStr) return null;
                     const [ty, tm] = targetYM.split('-');
                     const base = new Date(parseInt(ty, 10), parseInt(tm, 10) - 1, 1);
-                    const checkDate = this.parseSmartDate(this.getCheckDate(cat, dept, targetYM), base) || base;
+                    const checkDate = this.parseSmartDate(this.getCheckDate(cat, dept, targetYM), base, true) || base;
                     return this.parseSmartDate(actualStr, checkDate);
                 },
 
@@ -3886,23 +4304,28 @@
                     ['instruments', 'consumables'].forEach(cat => {
                         if (!this.categories[cat]) return;
                         const catName = cat === 'instruments' ? '🛠 器械' : '🩹 消耗品';
+                        const months = this.displayMonths;
+                        const monthBases = months.map(ym => { const [cy, cm] = ym.split('-'); return new Date(parseInt(cy, 10), parseInt(cm, 10) - 1, 1); });
                         for (let dept in this.categories[cat]) {
                             const items = this.categories[cat][dept] || [];
+                            const checkObjs = months.map((ym, i) => { const cs = this.getCheckDate(cat, dept, ym); return cs ? this.parseSmartDate(cs, monthBases[i], true) : null; });
                             let filled = 0, deptExpired = 0, deptWarn = 0, deptIdle = 0, deptErrors = 0;
 
                             for (let itemObj of items) {
                                 const itemId = itemObj.id;
                                 if (this.getInputVal(cat, dept, itemId, progYM)) filled++;
 
-                                for (let ym of this.displayMonths) {
-                                    const ed = this.getChronologicalErrorDetail(cat, dept, itemId, ym);
-                                    if (ed) {
+                                const { cells } = this.computeItemRowCells(cat, dept, itemId, months, monthBases, checkObjs);
+                                for (let m = 0; m < months.length; m++) {
+                                    const c = cells[m];
+                                    if (c.isErr && c.prevDue && c.due) {
+                                        const ym = months[m];
                                         deptErrors++;
                                         this.errorList.push({
                                             id: `${itemId}_err_${ym}`, itemId, cat, catName, dept, ym,
                                             location: itemObj.location, name: itemObj.name,
                                             ymLabel: `${ym.split('-')[0]}年${parseInt(ym.split('-')[1], 10)}月`,
-                                            prevDate: fmt(ed.prevDate), currDate: fmt(ed.currentDate)
+                                            prevDate: fmt(c.prevDue), currDate: fmt(c.due)
                                         });
                                     }
                                 }
@@ -4017,12 +4440,12 @@
                     this.highlightedItemId = itemId;
                     this.jumpToDept(cat, dept, keepSearch);
                     this.$nextTick(() => {
-                        const rowEl = document.getElementById('row_' + itemId);
+                        const rowEl = this.findRowElement(itemId);
                         if (rowEl) rowEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
                         this._highlightTimer = setTimeout(() => {
                             if (this.highlightedItemId === itemId) {
                                 this.highlightedItemId = null;
-                                document.getElementById('row_' + itemId)?.classList.remove('highlight-row');
+                                this.findRowElement(itemId)?.classList.remove('highlight-row');
                             }
                         }, 3000);
                     });

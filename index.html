@@ -9,7 +9,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="manifest" href="./manifest.json">
     <link rel="apple-touch-icon" href="./icon.png">
-    <title>OP室 滅菌期限管理（v38 Android完全対応・バグ総修正版）</title>
+    <title>OP室 滅菌期限管理（v39 超高速切替・最適化版）</title>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/tailwindcss/2.2.19/tailwind.min.css" rel="stylesheet">
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/alpinejs/3.13.3/cdn.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -100,7 +100,11 @@
         .tab-scroll::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
         .current-month-col { background-color: #eff6ff; }
         .current-month-header { background-color: #dbeafe !important; color: #1d4ed8 !important; border-bottom: 2px solid #2563eb !important; }
-        .highlight-row td { outline: 2px solid #2563eb; background-color: #dbeafe !important; transition: background-color 0.4s ease; }
+        .highlight-row td { outline: 2px solid #2563eb; background-color: #dbeafe !important; }
+        .fast-tbody { contain: style; }
+        .fast-tbody tr:hover { background-color: #eff6ff; }
+        .fast-tbody td.cell-normal:hover { background-color: #fefce8; }
+        .fast-tbody td.cell-cur:hover { background-color: #dbeafe; }
         [x-cloak] { display: none !important; }
 
         /* ========== 専用印刷・A4プレビュースタイル ========== */
@@ -267,7 +271,7 @@
                     <div>
                         <div class="flex items-center gap-2">
                             <h1 class="text-base md:text-lg font-bold leading-tight">OP室 滅菌期限管理</h1>
-                            <span class="fs-11 bg-blue-800 text-blue-200 px-1.5 py-0.5 rounded font-semibold">v38</span>
+                            <span class="fs-11 bg-blue-800 text-blue-200 px-1.5 py-0.5 rounded font-semibold">v39</span>
                         </div>
                         <div class="flex items-center gap-2 fs-11 text-blue-200 mt-0.5">
                             <span class="inline-flex items-center gap-1 px-1.5 rounded-full font-semibold"
@@ -364,7 +368,7 @@
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6 w-full max-w-3xl mb-6">
                     <div class="bg-blue-50 border-2 border-blue-200 rounded-2xl p-6 flex flex-col items-center gap-4 shadow-sm">
                         <h3 class="font-bold text-blue-900 text-lg">🛠 器械定数表</h3>
-                        <div x-show="Object.keys(categories.instruments).length > 0" class="text-green-700 font-bold bg-green-100 px-4 py-2 rounded-xl w-full text-sm">
+                        <div x-show="instDeptList.length > 0" class="text-green-700 font-bold bg-green-100 px-4 py-2 rounded-xl w-full text-sm">
                             ✅ 読込完了（<span x-text="Object.keys(categories.instruments).length"></span>科）
                         </div>
                         <label class="tap-btn bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-xl shadow cursor-pointer w-full">
@@ -375,7 +379,7 @@
 
                     <div class="bg-green-50 border-2 border-green-200 rounded-2xl p-6 flex flex-col items-center gap-4 shadow-sm">
                         <h3 class="font-bold text-green-900 text-lg">🩹 消耗品一覧表</h3>
-                        <div x-show="Object.keys(categories.consumables).length > 0" class="text-green-700 font-bold bg-green-100 px-4 py-2 rounded-xl w-full text-sm">
+                        <div x-show="consDeptList.length > 0" class="text-green-700 font-bold bg-green-100 px-4 py-2 rounded-xl w-full text-sm">
                             ✅ 読込完了（<span x-text="Object.keys(categories.consumables).length"></span>科）
                         </div>
                         <label class="tap-btn bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-6 rounded-xl shadow cursor-pointer w-full">
@@ -396,7 +400,7 @@
                     </label>
                 </div>
 
-                <button x-show="Object.keys(categories.instruments).length > 0 || Object.keys(categories.consumables).length > 0"
+                <button x-show="instDeptList.length > 0 || consDeptList.length > 0"
                         @click="completeSetup()"
                         class="tap-btn bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-lg py-4 px-12 rounded-full shadow-xl">
                     管理画面へ進む ➡
@@ -412,12 +416,12 @@
                         <button @click="changeYear(-1)" class="tap-btn bg-white border border-gray-300 text-blue-800 font-bold px-2.5 py-1 rounded-lg shadow-sm hover:bg-blue-50 text-xs md:text-sm">◀ 前年</button>
                         <div class="text-base md:text-lg font-black text-blue-900 px-1.5" x-text="currentYear + '年度'"></div>
                         <button @click="changeYear(1)" class="tap-btn bg-white border border-gray-300 text-blue-800 font-bold px-2.5 py-1 rounded-lg shadow-sm hover:bg-blue-50 text-xs md:text-sm">次年 ▶</button>
-                        <button @click="startPatrolMode()" x-show="!isEditMode && filteredItems.length > 0"
+                        <button @click="startPatrolMode()" x-show="!isEditMode && displayedCount > 0"
                                 class="tap-btn ml-1 bg-green-600 hover:bg-green-700 text-white font-bold px-3 py-1 rounded-lg shadow-sm text-xs md:text-sm"
                                 title="未入力の先頭物品から連続入力を開始します">
                             ⚡ 巡回開始
                         </button>
-                        <button @click="bulkCarryArrowCurrentMonth()" x-show="!isEditMode && filteredItems.length > 0"
+                        <button @click="bulkCarryArrowCurrentMonth()" x-show="!isEditMode && displayedCount > 0"
                                 class="tap-btn bg-blue-100 hover:bg-blue-200 text-blue-900 border border-blue-300 font-bold px-2.5 py-1 rounded-lg text-xs"
                                 title="表示中の未入力セル（前月データあり）に「➡（変更なし）」を一括入力">
                             ➡ 一括継続
@@ -431,17 +435,17 @@
 
                     <div class="flex items-center gap-2 flex-wrap flex-1 justify-end">
                         <div class="relative flex-1 max-w-xs minw-160">
-                            <input type="text" x-ref="searchInput" x-model="searchQuery" placeholder="🔍 全科横断 物品・場所・メモ検索 ( / )"
+                            <input type="text" x-ref="searchInput" x-model="searchQuery" @input="onSearchInput()" placeholder="🔍 全科横断 物品・場所・メモ検索 ( / )"
                                    class="w-full border border-gray-300 rounded-lg pl-3 pr-7 py-1 text-xs md:text-sm bg-white focus:outline-none focus:border-blue-500">
-                            <button x-show="searchQuery" @click="searchQuery = ''"
+                            <button x-show="searchQuery" @click="clearSearch()"
                                     class="absolute right-2 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-700 font-bold text-xs">✕</button>
                         </div>
 
-                        <button @click="onlyAlertFilter = !onlyAlertFilter"
+                        <button @click="onlyAlertFilter = !onlyAlertFilter; renderTableBody()"
                                 :class="onlyAlertFilter ? 'bg-red-600 text-white border-red-700 shadow' : 'bg-white text-gray-700 border-gray-300 hover:bg-red-50'"
                                 class="tap-btn border font-bold text-xs px-2.5 py-1.5 rounded-lg">⚠️ 異常のみ</button>
 
-                        <button @click="onlyUnfilledFilter = !onlyUnfilledFilter"
+                        <button @click="onlyUnfilledFilter = !onlyUnfilledFilter; renderTableBody()"
                                 :class="onlyUnfilledFilter ? 'bg-blue-600 text-white border-blue-700 shadow' : 'bg-white text-gray-700 border-gray-300 hover:bg-blue-50'"
                                 class="tap-btn border font-bold text-xs px-2.5 py-1.5 rounded-lg">📝 未入力のみ</button>
 
@@ -452,20 +456,20 @@
                                 x-text="compactMode ? '🖥 コンパクト ON' : '🖥 標準表示'"></button>
 
                         <div class="hidden lg:flex items-center gap-2 bg-white border border-gray-200 rounded-lg px-2.5 py-1 text-xs font-bold text-gray-700"
-                             x-show="currentDeptStats.total > 0">
+                             x-show="deptStats.total > 0">
                             <span class="text-gray-500" x-text="formatMonthHeader(activeProgressYM) + '済:'"></span>
-                            <span class="text-blue-700" x-text="currentDeptStats.filled + '/' + currentDeptStats.total"></span>
+                            <span class="text-blue-700" x-text="deptStats.filled + '/' + deptStats.total"></span>
                             <div class="w-14 h-2 bg-gray-200 rounded-full overflow-hidden">
-                                <div class="h-full" :class="currentDeptStats.percent === 100 ? 'bg-green-500' : 'bg-blue-600'" :style="'width:' + currentDeptStats.percent + '%'"></div>
+                                <div class="h-full" :class="deptStats.percent === 100 ? 'bg-green-500' : 'bg-blue-600'" :style="'width:' + deptStats.percent + '%'"></div>
                             </div>
                         </div>
                     </div>
                 </div>
 
                 <!-- 他科の検索ヒット案内バー -->
-                <div x-show="crossDeptSearchHits.length > 0" x-cloak class="bg-blue-50 border-b border-blue-200 px-3 py-1.5 flex items-center gap-2 overflow-x-auto tab-scroll text-xs flex-shrink-0 no-print">
+                <div x-show="crossDeptHits.length > 0" x-cloak class="bg-blue-50 border-b border-blue-200 px-3 py-1.5 flex items-center gap-2 overflow-x-auto tab-scroll text-xs flex-shrink-0 no-print">
                     <span class="font-bold text-blue-800 whitespace-nowrap">🔎 他の科にもヒット:</span>
-                    <template x-for="h in crossDeptSearchHits" :key="h.key">
+                    <template x-for="h in crossDeptHits" :key="h.key">
                         <button @click="jumpToItem(h.cat, h.dept, h.firstItemId, true)"
                                 class="tap-btn bg-white hover:bg-blue-100 text-blue-900 border border-blue-300 px-2.5 py-0.5 rounded-full font-bold whitespace-nowrap shadow-sm"
                                 x-text="(h.cat === 'instruments' ? '🛠' : '🩹') + ' ' + h.dept + ' (' + h.count + '件)'"></button>
@@ -474,10 +478,10 @@
 
                 <!-- 科目タブ（異常バッジ＆PCスクロールバー） -->
                 <div class="flex flex-col bg-gray-50 flex-shrink-0 no-print">
-                    <div class="flex items-center tab-scroll border-b border-gray-200" x-show="Object.keys(categories.instruments).length > 0">
+                    <div class="flex items-center tab-scroll border-b border-gray-200" x-show="instDeptList.length > 0">
                         <div class="px-3 py-1.5 bg-blue-100 text-blue-900 font-bold whitespace-nowrap flex-shrink-0 border-r border-blue-200 text-xs md:text-sm sticky left-0 z-10">🛠 器械定数</div>
                         <div class="flex pl-1">
-                            <template x-for="dept in Object.keys(categories.instruments)" :key="'inst_tab_' + dept">
+                            <template x-for="dept in instDeptList" :key="'inst_tab_' + dept">
                                 <button @click="switchTab('instruments', dept)"
                                     :class="activeCat === 'instruments' && activeTab === dept ? 'border-b-4 border-blue-600 bg-white font-bold text-blue-800' : 'text-gray-600 hover:bg-gray-100'"
                                     class="dept-tab-btn px-3 py-1.5 text-xs md:text-sm font-medium focus:outline-none whitespace-nowrap flex items-center gap-1.5">
@@ -492,10 +496,10 @@
                             </template>
                         </div>
                     </div>
-                    <div class="flex items-center tab-scroll border-b border-gray-200" x-show="Object.keys(categories.consumables).length > 0">
+                    <div class="flex items-center tab-scroll border-b border-gray-200" x-show="consDeptList.length > 0">
                         <div class="px-3 py-1.5 bg-green-100 text-green-900 font-bold whitespace-nowrap flex-shrink-0 border-r border-green-200 text-xs md:text-sm sticky left-0 z-10">🩹 消耗品一覧</div>
                         <div class="flex pl-1">
-                            <template x-for="dept in Object.keys(categories.consumables)" :key="'cons_tab_' + dept">
+                            <template x-for="dept in consDeptList" :key="'cons_tab_' + dept">
                                 <button @click="switchTab('consumables', dept)"
                                     :class="activeCat === 'consumables' && activeTab === dept ? 'border-b-4 border-green-600 bg-white font-bold text-green-800' : 'text-gray-600 hover:bg-gray-100'"
                                     class="dept-tab-btn px-3 py-1.5 text-xs md:text-sm font-medium focus:outline-none whitespace-nowrap flex items-center gap-1.5">
@@ -514,13 +518,13 @@
 
                 <!-- 場所クイックチップ＆凡例バー -->
                 <div class="loc-bar px-3 py-1.5 bg-white border-b border-gray-200 flex items-center justify-between gap-2 flex-shrink-0 no-print">
-                    <div class="flex items-center gap-1.5 overflow-x-auto tab-scroll flex-1" x-show="currentDeptLocations.length > 1">
+                    <div class="flex items-center gap-1.5 overflow-x-auto tab-scroll flex-1" x-show="deptLocations.length > 1">
                         <span class="fs-11 font-bold text-gray-400 whitespace-nowrap">📍場所:</span>
-                        <button @click="locationFilter = ''"
+                        <button @click="setLocationFilter('')"
                                 :class="locationFilter === '' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'"
                                 class="tap-btn px-2 py-0.5 rounded-full text-xs font-bold whitespace-nowrap">すべて</button>
-                        <template x-for="loc in currentDeptLocations" :key="'loc_' + loc">
-                            <button @click="locationFilter = (locationFilter === loc ? '' : loc)"
+                        <template x-for="loc in deptLocations" :key="'loc_' + loc">
+                            <button @click="setLocationFilter(locationFilter === loc ? '' : loc)"
                                     :class="locationFilter === loc ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'"
                                     class="tap-btn px-2 py-0.5 rounded-full text-xs font-bold whitespace-nowrap"
                                     x-text="loc"></button>
@@ -580,72 +584,7 @@
                                 </template>
                             </tr>
                         </thead>
-                        <tbody class="text-xs md:text-sm" x-show="activeCat && activeTab && categories[activeCat] && categories[activeCat][activeTab]">
-                            <template x-for="row in filteredItems" :key="row.item.id">
-                                <tr :id="'row_' + row.item.id"
-                                    class="hover:bg-blue-50 transition-colors"
-                                    :class="{'bg-indigo-50': isEditMode, 'highlight-row': highlightedItemId === row.item.id}">
-                                    <td class="border border-gray-300 p-2 font-bold text-blue-900 sticky-col-1 whitespace-normal break-words align-middle text-xs"
-                                        x-text="row.item.location || '-'"></td>
-
-                                    <td class="border border-gray-300 p-2 font-medium text-left sticky-col-2"
-                                        :style="row.item.color ? `background-color: ${row.item.color};` : 'background-color: #ffffff;'"
-                                        :class="row.item.color ? 'text-gray-900 font-bold' : 'text-gray-800'">
-                                        <div class="flex justify-between items-center gap-1">
-                                            <div class="flex-1 min-w-0">
-                                                <div class="whitespace-normal break-words leading-snug" x-text="row.item.name" :title="row.item.name"></div>
-                                                <div x-show="row.item.memo" class="fs-10 text-indigo-700 font-semibold mt-0.5 whitespace-normal break-words bg-indigo-50 bg-opacity-80 px-1.5 py-0.5 rounded inline-block"
-                                                     x-text="'💬 ' + row.item.memo"></div>
-                                            </div>
-
-                                            <div class="flex items-center gap-0.5 flex-shrink-0 no-print">
-                                                <button x-show="!isEditMode" @click.stop="openItemAlertModal(activeCat, activeTab, row.item)"
-                                                        class="text-gray-400 hover:text-blue-600 bg-white bg-opacity-80 rounded-full px-1 py-0.5 text-xs"
-                                                        title="個別アラート・メモ設定">⚙️</button>
-                                                <span x-show="itemAlerts[row.item.id] && itemAlerts[row.item.id] !== 1"
-                                                      class="fs-10 bg-red-100 text-red-700 px-1 py-0.5 rounded border border-red-200 font-bold whitespace-nowrap"
-                                                      x-text="itemAlerts[row.item.id] + 'M'"></span>
-                                            </div>
-
-                                            <div x-show="isEditMode" class="flex gap-1 flex-shrink-0 no-print">
-                                                <button @click.stop="openEditItemModal(activeCat, activeTab, row.origIndex)" class="bg-blue-100 hover:bg-blue-200 text-blue-800 px-1.5 py-1 rounded text-xs" title="編集">✏️</button>
-                                                <button @click.stop="moveItem(activeCat, activeTab, row.origIndex, -1)" class="bg-gray-200 hover:bg-gray-300 text-gray-700 px-1.5 py-1 rounded text-xs" :disabled="row.origIndex === 0" title="上へ">↑</button>
-                                                <button @click.stop="moveItem(activeCat, activeTab, row.origIndex, 1)" class="bg-gray-200 hover:bg-gray-300 text-gray-700 px-1.5 py-1 rounded text-xs" :disabled="row.origIndex === categories[activeCat][activeTab].length - 1" title="下へ">↓</button>
-                                                <button @click.stop="removeItem(activeCat, activeTab, row.origIndex)" class="bg-red-500 hover:bg-red-600 text-white px-1.5 py-1 rounded text-xs" title="削除">✖</button>
-                                            </div>
-                                        </div>
-                                    </td>
-
-                                    <template x-for="ym in displayMonths" :key="row.item.id + '_' + ym">
-                                        <td class="data-cell-td border border-gray-300 p-0 relative transition-colors cursor-pointer"
-                                            :class="getCellClass(activeCat, activeTab, row.item.id, ym)"
-                                            @click="if(!isEditMode) openPad('item', activeCat, activeTab, row.item, ym)">
-                                            <div class="w-full h-full flex items-center justify-center font-medium px-1"
-                                                 :class="getCellTextClass(activeCat, activeTab, row.item.id, ym)"
-                                                 x-text="formatCellDisplay(activeCat, activeTab, row.item.id, ym)">
-                                            </div>
-                                        </td>
-                                    </template>
-                                </tr>
-                            </template>
-
-                            <tr x-show="filteredItems.length === 0">
-                                <td :colspan="displayMonths.length + 2" class="p-8 text-center text-gray-400 font-bold">
-                                    <span x-show="searchQuery || onlyAlertFilter || onlyUnfilledFilter || locationFilter">この科には条件に一致する物品がありません</span>
-                                    <span x-show="!searchQuery && !onlyAlertFilter && !onlyUnfilledFilter && !locationFilter">物品が登録されていません</span>
-                                </td>
-                            </tr>
-
-                            <tr x-show="isEditMode" class="no-print">
-                                <td class="border border-gray-300 p-2 bg-gray-100 sticky-col-1"></td>
-                                <td class="border border-gray-300 p-2 bg-gray-100 sticky-col-2">
-                                    <button @click="openAddModal(activeCat, activeTab)" class="tap-btn bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg shadow w-full text-sm">
-                                        ＋ 新しい物品を追加
-                                    </button>
-                                </td>
-                                <td :colspan="displayMonths.length" class="border border-gray-300 bg-gray-50"></td>
-                            </tr>
-                        </tbody>
+                        <tbody class="text-xs md:text-sm fast-tbody" x-ref="tableBody" @click="handleTableBodyClick($event)"></tbody>
                     </table>
                 </div>
 
@@ -656,7 +595,7 @@
                         <span>🔄 最終同期: <strong class="text-gray-700" x-text="lastSyncAt || '未実施'"></strong></span>
                     </div>
                     <div class="flex items-center gap-3">
-                        <span x-text="'表示: ' + filteredItems.length + '件'"></span>
+                        <span x-text="'表示: ' + displayedCount + '件'"></span>
                         <span x-show="swReady" class="text-green-700 font-bold">✅ オフライン起動OK</span>
                     </div>
                 </div>
@@ -1508,10 +1447,20 @@
 
                 badgeMap: {},
                 badgeSummary: { totalAlerts: 0, totalErrors: 0 },
+                instDeptList: [],
+                consDeptList: [],
+                deptLocations: [],
+                deptStats: { filled: 0, total: 0, percent: 0 },
+                displayedRows: [],
+                displayedCount: 0,
+                crossDeptHits: [],
                 _saveTimer: null,
                 _isResetting: false,
                 _badgeTimer: null,
                 _autoCloseTimer: null,
+                _renderRaf: null,
+                _searchTimer: null,
+                _highlightTimer: null,
 
                 history: [],
                 cellUndoStack: [],
@@ -1622,75 +1571,340 @@
                     return this.displayMonths.includes(this.currentYM) ? this.currentYM : this.displayMonths[0];
                 },
 
-                get currentDeptLocations() {
-                    if (!this.activeCat || !this.activeTab) return [];
-                    const list = this.categories[this.activeCat]?.[this.activeTab] || [];
-                    return [...new Set(list.map(i => i.location).filter(l => l && l !== '-'))];
-                },
-
-                get crossDeptSearchHits() {
-                    const q = this.searchQuery.trim().toLowerCase();
-                    if (!q) return [];
-                    const hits = [];
-                    ['instruments', 'consumables'].forEach(cat => {
-                        Object.keys(this.categories[cat] || {}).forEach(dept => {
-                            if (cat === this.activeCat && dept === this.activeTab) return;
-                            const matched = (this.categories[cat][dept] || []).filter(item =>
-                                (item.name || '').toLowerCase().includes(q) ||
-                                (item.location || '').toLowerCase().includes(q) ||
-                                (item.memo || '').toLowerCase().includes(q)
-                            );
-                            if (matched.length > 0) {
-                                hits.push({ key: `${cat}::${dept}`, cat, dept, count: matched.length, firstItemId: matched[0].id });
-                            }
-                        });
-                    });
-                    return hits;
-                },
-
-                get filteredItems() {
-                    if (!this.activeCat || !this.activeTab) return [];
-                    const list = this.categories[this.activeCat]?.[this.activeTab] || [];
-                    const q = this.searchQuery.trim().toLowerCase();
-                    const progYM = this.activeProgressYM;
-
-                    return list
-                        .map((item, origIndex) => ({ item, origIndex }))
-                        .filter(({ item }) => {
-                            if (this.locationFilter && item.location !== this.locationFilter) return false;
-                            if (q) {
-                                const hit = (item.name || '').toLowerCase().includes(q) ||
-                                            (item.location || '').toLowerCase().includes(q) ||
-                                            (item.memo || '').toLowerCase().includes(q);
-                                if (!hit) return false;
-                            }
-                            if (this.onlyUnfilledFilter && this.getInputVal(this.activeCat, this.activeTab, item.id, progYM)) return false;
-                            if (this.onlyAlertFilter) {
-                                return this.displayMonths.some(ym =>
-                                    this.isExpiredCell(this.activeCat, this.activeTab, item.id, ym) ||
-                                    this.isAlert(this.activeCat, this.activeTab, item.id, ym) ||
-                                    this.isChronologicalError(this.activeCat, this.activeTab, item.id, ym)
-                                );
-                            }
-                            return true;
-                        });
-                },
-
                 get padProgressLabel() {
                     if (!this.padTarget || this.padTarget.type !== 'item') return '';
-                    const rows = this.filteredItems;
+                    const rows = this.displayedRows;
                     const idx = rows.findIndex(r => r.item.id === this.padTarget.item.id);
                     return idx >= 0 ? `${idx + 1} / ${rows.length}件目` : '';
                 },
 
-                get currentDeptStats() {
+                syncDeptLists() {
+                    this.instDeptList = Object.keys(this.categories?.instruments || {});
+                    this.consDeptList = Object.keys(this.categories?.consumables || {});
+                },
+
+                refreshDeptLocations() {
+                    if (!this.activeCat || !this.activeTab) { this.deptLocations = []; return; }
                     const list = this.categories[this.activeCat]?.[this.activeTab] || [];
+                    const seen = new Set();
+                    const locs = [];
+                    for (let i = 0; i < list.length; i++) {
+                        const l = list[i].location;
+                        if (l && l !== '-' && !seen.has(l)) { seen.add(l); locs.push(l); }
+                    }
+                    this.deptLocations = locs;
+                },
+
+                updateCrossDeptHits() {
+                    const q = this.searchQuery.trim().toLowerCase();
+                    if (!q) { this.crossDeptHits = []; return; }
+                    const hits = [];
+                    ['instruments', 'consumables'].forEach(cat => {
+                        const depts = this.categories[cat] || {};
+                        const keys = Object.keys(depts);
+                        for (let d = 0; d < keys.length; d++) {
+                            const dept = keys[d];
+                            if (cat === this.activeCat && dept === this.activeTab) continue;
+                            const items = depts[dept] || [];
+                            let count = 0, firstItemId = null;
+                            for (let i = 0; i < items.length; i++) {
+                                const it = items[i];
+                                if ((it.name && it.name.toLowerCase().includes(q)) ||
+                                    (it.location && it.location.toLowerCase().includes(q)) ||
+                                    (it.memo && it.memo.toLowerCase().includes(q))) {
+                                    if (firstItemId === null) firstItemId = it.id;
+                                    count++;
+                                }
+                            }
+                            if (count > 0) hits.push({ key: `${cat}::${dept}`, cat, dept, count, firstItemId });
+                        }
+                    });
+                    this.crossDeptHits = hits;
+                },
+
+                onSearchInput() {
+                    clearTimeout(this._searchTimer);
+                    this._searchTimer = setTimeout(() => {
+                        this.renderTableBody();
+                        this.updateCrossDeptHits();
+                    }, 70);
+                },
+
+                clearSearch() {
+                    clearTimeout(this._searchTimer);
+                    this.searchQuery = '';
+                    this.crossDeptHits = [];
+                    this.renderTableBody();
+                },
+
+                setLocationFilter(loc) {
+                    if (this.locationFilter === loc) return;
+                    this.locationFilter = loc;
+                    this.renderTableBody();
+                },
+
+                scheduleTableRender() {
+                    if (this._renderRaf) return;
+                    this._renderRaf = requestAnimationFrame(() => {
+                        this._renderRaf = null;
+                        this.renderTableBody();
+                    });
+                },
+
+                // 1物品・12ヶ月分のセル状態を O(12) の1パスで高速算出（ソート最小化・Date生成削減）
+                computeItemRowCells(cat, dept, itemId, months, monthBases, checkObjs) {
+                    const itemInputs = this.inputs?.[cat]?.[dept]?.[itemId];
+                    const threshold = this.itemAlerts[itemId] || 1;
+                    const firstYM = months[0];
+                    let prevDue = null;
+                    let lastRealDue = null;
+
+                    if (itemInputs) {
+                        let hasPrev = false;
+                        for (const k in itemInputs) {
+                            if (k < firstYM && itemInputs[k]) { hasPrev = true; break; }
+                        }
+                        if (hasPrev) {
+                            const prevKeys = [];
+                            for (const k in itemInputs) {
+                                if (k < firstYM && itemInputs[k]) prevKeys.push(k);
+                            }
+                            prevKeys.sort();
+                            const lastPrevYM = prevKeys[prevKeys.length - 1];
+                            prevDue = this.getAbsoluteDueDate(cat, dept, itemId, lastPrevYM);
+                            for (let p = prevKeys.length - 1; p >= 0; p--) {
+                                const pk = prevKeys[p];
+                                const pv = itemInputs[pk];
+                                if (pv && pv !== '→' && pv !== '➡') {
+                                    lastRealDue = this.getAbsoluteDueDate(cat, dept, itemId, pk);
+                                    break;
+                                }
+                            }
+                        }
+                    }
+
+                    const cells = new Array(months.length);
+                    let hasAnyAnomaly = false;
+
+                    for (let i = 0; i < months.length; i++) {
+                        const ym = months[i];
+                        const raw = itemInputs ? (itemInputs[ym] || '') : '';
+                        let due = null;
+                        let isErr = false;
+                        let isExp = false;
+                        let isWarn = false;
+
+                        if (raw) {
+                            const isArrow = (raw === '➡' || raw === '→');
+                            if (isArrow) {
+                                due = lastRealDue;
+                                if (due) prevDue = due;
+                            } else {
+                                const chkBase = checkObjs[i] || monthBases[i];
+                                due = this.parseSmartDate(raw, chkBase);
+                                if (due) {
+                                    if (prevDue && due < prevDue) isErr = true;
+                                    lastRealDue = due;
+                                    prevDue = due;
+                                }
+                            }
+                            const chk = checkObjs[i];
+                            if (chk && due) {
+                                if (due < chk) {
+                                    isExp = true;
+                                } else {
+                                    const alertDate = this.addMonthsSafe(due, -threshold);
+                                    if (alertDate && alertDate <= chk) isWarn = true;
+                                }
+                            }
+                            if (isErr || isExp || isWarn) hasAnyAnomaly = true;
+                        }
+                        cells[i] = { raw, isErr, isExp, isWarn };
+                    }
+                    return { cells, hasAnyAnomaly };
+                },
+
+                // 超高速テーブル描画エンジン（Alpine二重x-forを撤廃し、数ミリ秒で即時切替）
+                renderTableBody() {
+                    if (this._renderRaf) {
+                        cancelAnimationFrame(this._renderRaf);
+                        this._renderRaf = null;
+                    }
+                    const tbody = this.$refs?.tableBody;
+                    const cat = this.activeCat;
+                    const dept = this.activeTab;
+                    if (!cat || !dept || !this.categories?.[cat]?.[dept]) {
+                        this.displayedRows = [];
+                        this.displayedCount = 0;
+                        this.deptStats = { filled: 0, total: 0, percent: 0 };
+                        if (tbody) tbody.innerHTML = '';
+                        return;
+                    }
+
+                    const list = this.categories[cat][dept];
                     const total = list.length;
-                    if (total === 0) return { filled: 0, total: 0, percent: 0 };
-                    const targetYM = this.activeProgressYM;
+                    const months = this.displayMonths;
+                    const progYM = this.activeProgressYM;
+                    const curYM = this.currentYM;
+                    const q = this.searchQuery.trim().toLowerCase();
+                    const locF = this.locationFilter;
+                    const onlyUnf = this.onlyUnfilledFilter;
+                    const onlyAlt = this.onlyAlertFilter;
+                    const isEdit = this.isEditMode;
+                    const hlId = this.highlightedItemId;
+
+                    // 12ヶ月分の基準日・確認日を科全体で1回だけパース
+                    const monthBases = new Array(months.length);
+                    const checkObjs = new Array(months.length);
+                    for (let i = 0; i < months.length; i++) {
+                        const [cy, cm] = months[i].split('-');
+                        const base = new Date(parseInt(cy, 10), parseInt(cm, 10) - 1, 1);
+                        monthBases[i] = base;
+                        const cs = this.getCheckDate(cat, dept, months[i]);
+                        checkObjs[i] = cs ? this.parseSmartDate(cs, base, true) : null;
+                    }
+
                     let filled = 0;
-                    list.forEach(item => { if (this.getInputVal(this.activeCat, this.activeTab, item.id, targetYM)) filled++; });
-                    return { filled, total, percent: Math.round((filled / total) * 100) };
+                    const visibleRows = [];
+                    const parts = [];
+                    const esc = this.escapeHtml;
+
+                    for (let idx = 0; idx < total; idx++) {
+                        const item = list[idx];
+                        const itemId = item.id;
+                        const progVal = this.inputs?.[cat]?.[dept]?.[itemId]?.[progYM] || '';
+                        if (progVal) filled++;
+
+                        if (locF && item.location !== locF) continue;
+                        if (q) {
+                            const hit = (item.name && item.name.toLowerCase().includes(q)) ||
+                                        (item.location && item.location.toLowerCase().includes(q)) ||
+                                        (item.memo && item.memo.toLowerCase().includes(q));
+                            if (!hit) continue;
+                        }
+                        if (onlyUnf && progVal) continue;
+
+                        const { cells, hasAnyAnomaly } = this.computeItemRowCells(cat, dept, itemId, months, monthBases, checkObjs);
+                        if (onlyAlt && !hasAnyAnomaly) continue;
+
+                        visibleRows.push({ item, origIndex: idx });
+
+                        const trCls = (isEdit ? 'bg-indigo-50 ' : '') + (hlId === itemId ? 'highlight-row' : '');
+                        const bgStyle = item.color ? `background-color:${esc(item.color)};` : 'background-color:#ffffff;';
+                        const nameTdCls = item.color ? 'text-gray-900 font-bold' : 'text-gray-800';
+                        const alertM = this.itemAlerts[itemId];
+
+                        let rowHtml = `<tr id="row_${esc(itemId)}" class="${trCls}">`;
+                        rowHtml += `<td class="border border-gray-300 p-2 font-bold text-blue-900 sticky-col-1 whitespace-normal break-words align-middle text-xs">${esc(item.location || '-')}</td>`;
+                        rowHtml += `<td class="border border-gray-300 p-2 font-medium text-left sticky-col-2 ${nameTdCls}" style="${bgStyle}"><div class="flex justify-between items-center gap-1"><div class="flex-1 min-w-0"><div class="whitespace-normal break-words leading-snug" title="${esc(item.name)}">${esc(item.name)}</div>`;
+                        if (item.memo) {
+                            rowHtml += `<div class="fs-10 text-indigo-700 font-semibold mt-0.5 whitespace-normal break-words bg-indigo-50 bg-opacity-80 px-1.5 py-0.5 rounded inline-block">💬 ${esc(item.memo)}</div>`;
+                        }
+                        rowHtml += `</div>`;
+
+                        if (!isEdit) {
+                            rowHtml += `<div class="flex items-center gap-0.5 flex-shrink-0 no-print"><button type="button" data-act="alert" data-idx="${idx}" class="text-gray-400 hover:text-blue-600 bg-white bg-opacity-80 rounded-full px-1 py-0.5 text-xs" title="個別アラート・メモ設定">⚙️</button>`;
+                            if (alertM && alertM !== 1) {
+                                rowHtml += `<span class="fs-10 bg-red-100 text-red-700 px-1 py-0.5 rounded border border-red-200 font-bold whitespace-nowrap">${alertM}M</span>`;
+                            }
+                            rowHtml += `</div>`;
+                        } else {
+                            const disUp = idx === 0 ? ' disabled style="opacity:0.4;"' : '';
+                            const disDn = idx === total - 1 ? ' disabled style="opacity:0.4;"' : '';
+                            rowHtml += `<div class="flex gap-1 flex-shrink-0 no-print">` +
+                                `<button type="button" data-act="edit" data-idx="${idx}" class="bg-blue-100 hover:bg-blue-200 text-blue-800 px-1.5 py-1 rounded text-xs" title="編集">✏️</button>` +
+                                `<button type="button" data-act="up" data-idx="${idx}"${disUp} class="bg-gray-200 hover:bg-gray-300 text-gray-700 px-1.5 py-1 rounded text-xs" title="上へ">↑</button>` +
+                                `<button type="button" data-act="down" data-idx="${idx}"${disDn} class="bg-gray-200 hover:bg-gray-300 text-gray-700 px-1.5 py-1 rounded text-xs" title="下へ">↓</button>` +
+                                `<button type="button" data-act="del" data-idx="${idx}" class="bg-red-500 hover:bg-red-600 text-white px-1.5 py-1 rounded text-xs" title="削除">✖</button>` +
+                                `</div>`;
+                        }
+                        rowHtml += `</div></td>`;
+
+                        for (let m = 0; m < months.length; m++) {
+                            const ym = months[m];
+                            const c = cells[m];
+                            let tdCls, txtCls, disp;
+                            if (c.isErr) {
+                                tdCls = 'bg-green-500 text-white font-bold';
+                            } else if (c.isExp) {
+                                tdCls = 'bg-red-500 text-white font-bold';
+                            } else if (c.isWarn) {
+                                tdCls = 'bg-yellow-300 text-yellow-900 font-bold';
+                            } else if (ym === curYM) {
+                                tdCls = 'current-month-col cell-cur';
+                            } else {
+                                tdCls = 'bg-white cell-normal';
+                            }
+
+                            if (!c.raw) {
+                                disp = '-';
+                                txtCls = ym === curYM ? 'text-blue-300' : 'text-gray-300';
+                            } else if (c.raw === '➡' || c.raw === '→') {
+                                disp = '➡';
+                                txtCls = (c.isErr || c.isExp) ? 'text-xl font-black text-white' : 'text-xl font-black text-blue-600';
+                            } else {
+                                disp = esc(c.raw);
+                                txtCls = '';
+                            }
+
+                            rowHtml += `<td data-act="cell" data-idx="${idx}" data-ym="${ym}" class="data-cell-td border border-gray-300 p-0 relative cursor-pointer ${tdCls}"><div class="w-full h-full flex items-center justify-center font-medium px-1 ${txtCls}">${disp}</div></td>`;
+                        }
+                        rowHtml += `</tr>`;
+                        parts.push(rowHtml);
+                    }
+
+                    if (parts.length === 0) {
+                        const emptyMsg = (q || onlyAlt || onlyUnf || locF)
+                            ? 'この科には条件に一致する物品がありません'
+                            : '物品が登録されていません';
+                        parts.push(`<tr><td colspan="${months.length + 2}" class="p-8 text-center text-gray-400 font-bold">${emptyMsg}</td></tr>`);
+                    }
+
+                    if (isEdit) {
+                        parts.push(`<tr class="no-print"><td class="border border-gray-300 p-2 bg-gray-100 sticky-col-1"></td><td class="border border-gray-300 p-2 bg-gray-100 sticky-col-2"><button type="button" data-act="add" class="tap-btn bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg shadow w-full text-sm">＋ 新しい物品を追加</button></td><td colspan="${months.length}" class="border border-gray-300 bg-gray-50"></td></tr>`);
+                    }
+
+                    this.displayedRows = visibleRows;
+                    this.displayedCount = visibleRows.length;
+                    this.deptStats = { filled, total, percent: total > 0 ? Math.round((filled / total) * 100) : 0 };
+                    if (tbody) tbody.innerHTML = parts.join('');
+                },
+
+                handleTableBodyClick(e) {
+                    const target = e.target.closest('[data-act]');
+                    if (!target) return;
+                    const act = target.dataset.act;
+                    const cat = this.activeCat, dept = this.activeTab;
+
+                    if (act === 'add') {
+                        this.openAddModal(cat, dept);
+                        return;
+                    }
+                    const idx = parseInt(target.dataset.idx, 10);
+                    const list = this.categories?.[cat]?.[dept];
+                    if (!list || isNaN(idx) || !list[idx]) return;
+                    const item = list[idx];
+
+                    if (act === 'cell') {
+                        if (!this.isEditMode) {
+                            this.openPad('item', cat, dept, item, target.dataset.ym);
+                        }
+                    } else if (act === 'alert') {
+                        e.stopPropagation();
+                        this.openItemAlertModal(cat, dept, item);
+                    } else if (act === 'edit') {
+                        e.stopPropagation();
+                        this.openEditItemModal(cat, dept, idx);
+                    } else if (act === 'up') {
+                        e.stopPropagation();
+                        this.moveItem(cat, dept, idx, -1);
+                    } else if (act === 'down') {
+                        e.stopPropagation();
+                        this.moveItem(cat, dept, idx, 1);
+                    } else if (act === 'del') {
+                        e.stopPropagation();
+                        this.removeItem(cat, dept, idx);
+                    }
                 },
 
                 get padPrevDueInfo() {
@@ -1793,11 +2007,16 @@
                     return !v ? '-' : (v === '→' ? '➡' : v);
                 },
 
-                schedulePersist(markDirty = true) {
+                schedulePersist(markDirty = true, dirtyCat = null, dirtyDept = null) {
                     if (markDirty) this.hasUnsavedExport = true;
                     clearTimeout(this._saveTimer);
                     this._saveTimer = setTimeout(() => this.flushPersist(), 250);
-                    this.scheduleRecalcBadges();
+                    if (dirtyCat && dirtyDept) {
+                        this.scheduleRecalcDeptBadge(dirtyCat, dirtyDept);
+                    } else {
+                        this.scheduleRecalcBadges();
+                    }
+                    this.scheduleTableRender();
                 },
 
                 hasMasterData() {
@@ -1840,7 +2059,60 @@
 
                 scheduleRecalcBadges() {
                     clearTimeout(this._badgeTimer);
-                    this._badgeTimer = setTimeout(() => this.recalcBadges(), 60);
+                    this._badgeTimer = setTimeout(() => this.recalcBadges(), 80);
+                },
+
+                scheduleRecalcDeptBadge(cat, dept) {
+                    clearTimeout(this._badgeTimer);
+                    this._badgeTimer = setTimeout(() => this.recalcDeptBadge(cat, dept), 50);
+                },
+
+                computeSingleDeptBadge(cat, dept, today, months, monthBases, checkObjs) {
+                    let expired = 0, warn = 0, errors = 0;
+                    const items = this.categories?.[cat]?.[dept] || [];
+                    for (let i = 0; i < items.length; i++) {
+                        const itemObj = items[i];
+                        const itemId = itemObj.id;
+                        const itemInputs = this.inputs?.[cat]?.[dept]?.[itemId];
+                        if (!itemInputs) continue;
+
+                        let latestYM = '';
+                        for (const k in itemInputs) {
+                            if (itemInputs[k] && k > latestYM) latestYM = k;
+                        }
+                        if (latestYM) {
+                            const due = this.getAbsoluteDueDate(cat, dept, itemId, latestYM);
+                            if (due) {
+                                const threshold = this.itemAlerts[itemId] || 1;
+                                const limitDate = this.addMonthsSafe(today, threshold);
+                                if (due < today) expired++;
+                                else if (limitDate && due <= limitDate) warn++;
+                            }
+                        }
+                        const { cells } = this.computeItemRowCells(cat, dept, itemId, months, monthBases, checkObjs);
+                        for (let m = 0; m < cells.length; m++) {
+                            if (cells[m].isErr) errors++;
+                        }
+                    }
+                    return { expired, warn, errors };
+                },
+
+                recalcDeptBadge(cat, dept) {
+                    const today = new Date(); today.setHours(0, 0, 0, 0);
+                    const months = this.displayMonths;
+                    const monthBases = months.map(ym => { const [cy, cm] = ym.split('-'); return new Date(parseInt(cy, 10), parseInt(cm, 10) - 1, 1); });
+                    const checkObjs = months.map((ym, i) => { const cs = this.getCheckDate(cat, dept, ym); return cs ? this.parseSmartDate(cs, monthBases[i], true) : null; });
+
+                    const nextMap = { ...this.badgeMap };
+                    nextMap[`${cat}::${dept}`] = this.computeSingleDeptBadge(cat, dept, today, months, monthBases, checkObjs);
+                    let totalAlerts = 0, totalErrors = 0;
+                    for (const k in nextMap) {
+                        const b = nextMap[k];
+                        totalAlerts += (b.expired || 0) + (b.warn || 0);
+                        totalErrors += (b.errors || 0);
+                    }
+                    this.badgeMap = nextMap;
+                    this.badgeSummary = { totalAlerts, totalErrors };
                 },
 
                 recalcBadges() {
@@ -1848,34 +2120,17 @@
                     let totalAlerts = 0, totalErrors = 0;
                     const today = new Date();
                     today.setHours(0, 0, 0, 0);
+                    const months = this.displayMonths;
+                    const monthBases = months.map(ym => { const [cy, cm] = ym.split('-'); return new Date(parseInt(cy, 10), parseInt(cm, 10) - 1, 1); });
 
                     ['instruments', 'consumables'].forEach(cat => {
                         const depts = this.categories[cat] || {};
                         Object.keys(depts).forEach(dept => {
-                            let expired = 0, warn = 0, errors = 0;
-                            for (let itemObj of (depts[dept] || [])) {
-                                const itemInputs = this.inputs?.[cat]?.[dept]?.[itemObj.id] || {};
-                                const allYMs = Object.keys(itemInputs).sort();
-                                let latestYM = null;
-                                for (let i = allYMs.length - 1; i >= 0; i--) {
-                                    if (itemInputs[allYMs[i]]) { latestYM = allYMs[i]; break; }
-                                }
-                                if (latestYM) {
-                                    const due = this.getAbsoluteDueDate(cat, dept, itemObj.id, latestYM);
-                                    if (due) {
-                                        const threshold = this.itemAlerts[itemObj.id] || 1;
-                                        const limitDate = this.addMonthsSafe(today, threshold);
-                                        if (due < today) expired++;
-                                        else if (due <= limitDate) warn++;
-                                    }
-                                }
-                                for (let ym of this.displayMonths) {
-                                    if (this.isChronologicalError(cat, dept, itemObj.id, ym)) errors++;
-                                }
-                            }
-                            map[`${cat}::${dept}`] = { expired, warn, errors };
-                            totalAlerts += expired + warn;
-                            totalErrors += errors;
+                            const checkObjs = months.map((ym, i) => { const cs = this.getCheckDate(cat, dept, ym); return cs ? this.parseSmartDate(cs, monthBases[i], true) : null; });
+                            const b = this.computeSingleDeptBadge(cat, dept, today, months, monthBases, checkObjs);
+                            map[`${cat}::${dept}`] = b;
+                            totalAlerts += b.expired + b.warn;
+                            totalErrors += b.errors;
                         });
                     });
 
@@ -1893,7 +2148,7 @@
                     if (!this.timestamps.inputs[cat][dept]) this.timestamps.inputs[cat][dept] = {};
                     if (!this.timestamps.inputs[cat][dept][itemId]) this.timestamps.inputs[cat][dept][itemId] = {};
                     this.timestamps.inputs[cat][dept][itemId][ym] = Date.now();
-                    this.schedulePersist(true);
+                    this.schedulePersist(true, cat, dept);
                 },
 
                 setCheckDateVal(cat, dept, ym, value) {
@@ -1904,7 +2159,7 @@
                     if (!this.timestamps.checkDates[cat]) this.timestamps.checkDates[cat] = {};
                     if (!this.timestamps.checkDates[cat][dept]) this.timestamps.checkDates[cat][dept] = {};
                     this.timestamps.checkDates[cat][dept][ym] = Date.now();
-                    this.schedulePersist(true);
+                    this.schedulePersist(true, cat, dept);
                 },
 
                 // 複数段階セルUndo（単体・一括両対応）
@@ -1939,7 +2194,7 @@
                 bulkCarryArrowCurrentMonth() {
                     const ym = this.activeProgressYM;
                     const cat = this.activeCat, dept = this.activeTab;
-                    const targets = this.filteredItems.filter(({ item }) => {
+                    const targets = this.displayedRows.filter(({ item }) => {
                         if (this.getInputVal(cat, dept, item.id, ym)) return false;
                         const itemInputs = this.inputs?.[cat]?.[dept]?.[item.id] || {};
                         return Object.keys(itemInputs).some(k => k < ym && itemInputs[k]);
@@ -2022,6 +2277,14 @@
                                     delete this.inputs[cat][dept][itemId];
                                     if (this.timestamps.inputs?.[cat]?.[dept]?.[itemId]) delete this.timestamps.inputs[cat][dept][itemId];
                                     removed++;
+                                } else {
+                                    const obj = this.inputs[cat][dept][itemId];
+                                    for (const ym in obj) {
+                                        if (obj[ym] === '' && !(this.timestamps.inputs?.[cat]?.[dept]?.[itemId]?.[ym] > 0)) {
+                                            delete obj[ym];
+                                            removed++;
+                                        }
+                                    }
                                 }
                             });
                         });
@@ -2126,7 +2389,7 @@
                                     <div class="ps-sub">${this.currentYear}年度（4月〜翌3月） / 登録物品数: ${items.length}件</div>
                                 </div>
                                 <div style="display:flex;align-items:flex-end;">
-                                    <div class="ps-meta">印刷日: ${todayStr}<br>${this.deviceName ? '端末: ' + this.escapeHtml(this.deviceName) : 'OP室滅菌管理 v38'}</div>
+                                    <div class="ps-meta">印刷日: ${todayStr}<br>${this.deviceName ? '端末: ' + this.escapeHtml(this.deviceName) : 'OP室滅菌管理 v39'}</div>
                                     ${this.buildSignBoxHtml()}
                                 </div>
                             </div>
@@ -2255,7 +2518,7 @@
 
                 startPatrolMode() {
                     const progYM = this.activeProgressYM;
-                    const rows = this.filteredItems;
+                    const rows = this.displayedRows;
                     if (rows.length === 0) { this.showToast('表示中の物品がありません', 'warn'); return; }
                     const firstUnfilled = rows.find(r => !this.getInputVal(this.activeCat, this.activeTab, r.item.id, progYM)) || rows[0];
                     this.continuousMode = true;
@@ -2312,7 +2575,7 @@
 
                 registerServiceWorker() {
                     if (!('serviceWorker' in navigator)) return;
-                    navigator.serviceWorker.register('./sw.js?v=38').then(reg => {
+                    navigator.serviceWorker.register('./sw.js?v=39').then(reg => {
                         this.swRegistration = reg;
                         if (reg.active) this.swReady = true;
                         if (reg.waiting) { this.waitingWorker = reg.waiting; this.updateAvailable = true; }
@@ -2347,7 +2610,7 @@
                         try {
                             await this.swRegistration.update();
                             setTimeout(() => {
-                                if (!this.updateAvailable) this.showToast('✅ 現在すでに最新版（v38）です');
+                                if (!this.updateAvailable) this.showToast('✅ 現在すでに最新版（v39）です');
                             }, 800);
                         } catch (e) { this.showToast('確認に失敗しました', 'error'); }
                     }
@@ -2482,11 +2745,16 @@
                         } catch (e) { console.error('復元エラー:', e); }
                     }
 
+                    this.syncDeptLists();
                     if (this.isSetupComplete) {
                         this.setDefaultActiveTab();
                         this.ensureKeys();
-                        this.recalcBadges();
-                        setTimeout(() => this.scrollToCurrentMonth(), 200);
+                        this.refreshDeptLocations();
+                        this.$nextTick(() => {
+                            this.renderTableBody();
+                            this.recalcBadges();
+                            setTimeout(() => this.scrollToCurrentMonth(), 120);
+                        });
                     }
                 },
 
@@ -2504,7 +2772,7 @@
                     this.offlineCacheCount = 0;
                     if ('caches' in window) {
                         try {
-                            const cache = await caches.open('op-sterilization-v38');
+                            const cache = await caches.open('op-sterilization-v39');
                             const keys = await cache.keys();
                             this.offlineCacheCount = keys.length;
                         } catch (e) {}
@@ -2516,7 +2784,7 @@
                 exportSyncData(isMasterPack = false) {
                     this.flushPersist();
                     const syncData = {
-                        version: 38,
+                        version: 39,
                         isMasterPack: Boolean(isMasterPack),
                         deviceName: this.deviceName || (isMasterPack ? 'ホストPC' : '未設定端末'),
                         categories: this.categories,
@@ -2544,7 +2812,7 @@
                 async shareSyncDataNative() {
                     this.flushPersist();
                     const syncData = {
-                        version: 38,
+                        version: 39,
                         isMasterPack: false,
                         deviceName: this.deviceName || 'Androidタブレット',
                         categories: this.categories,
@@ -2808,8 +3076,13 @@
                     });
                     if (this.syncHistory.length > 20) this.syncHistory.pop();
 
+                    this.syncDeptLists();
+                    this.refreshDeptLocations();
                     this.flushPersist();
-                    this.recalcBadges();
+                    this.$nextTick(() => {
+                        this.renderTableBody();
+                        this.recalcBadges();
+                    });
 
                     this.syncSummary = { show: true, mode, files: fileCount, addedItems: stats.addedItems, updatedCells: stats.updatedCells, updatedChecks: stats.updatedChecks };
                 },
@@ -2819,8 +3092,13 @@
                     if (!confirm('直前のデータ同期を取り消し、同期前の状態に戻しますか？')) return;
                     Object.assign(this, this.lastSyncBackup);
                     this.lastSyncBackup = null;
+                    this.syncDeptLists();
+                    this.refreshDeptLocations();
                     this.flushPersist();
-                    this.recalcBadges();
+                    this.$nextTick(() => {
+                        this.renderTableBody();
+                        this.recalcBadges();
+                    });
                     this.syncSummary.show = false;
                     this.isMenuModalOpen = false;
                     this.showToast('↩️ 同期前の状態に戻しました');
@@ -2850,11 +3128,22 @@
                 undo() {
                     if (this.history.length === 0) return;
                     this.categories = this.history.pop();
+                    this.syncDeptLists();
+                    this.refreshDeptLocations();
                     this.schedulePersist(true);
                     this.showToast('↩️ 直前の編集を取り消しました');
                 },
 
-                switchTab(cat, dept) { this.activeCat = cat; this.activeTab = dept; this.locationFilter = ''; },
+                switchTab(cat, dept) {
+                    if (this.activeCat === cat && this.activeTab === dept) return;
+                    this.activeCat = cat;
+                    this.activeTab = dept;
+                    this.locationFilter = '';
+                    this.refreshDeptLocations();
+                    this.renderTableBody();
+                    if (this.searchQuery.trim()) this.updateCrossDeptHits();
+                    if (this.$refs?.tableContainer) this.$refs.tableContainer.scrollTop = 0;
+                },
 
                 setDefaultActiveTab() {
                     if (Object.keys(this.categories.instruments || {}).length > 0) {
@@ -2868,28 +3157,22 @@
                     this.isSetupComplete = true;
                     this.setDefaultActiveTab();
                     this.ensureKeys();
+                    this.refreshDeptLocations();
                     this.flushPersist();
-                    this.recalcBadges();
-                    setTimeout(() => this.scrollToCurrentMonth(), 150);
+                    this.$nextTick(() => {
+                        this.renderTableBody();
+                        this.recalcBadges();
+                        setTimeout(() => this.scrollToCurrentMonth(), 120);
+                    });
                 },
 
                 ensureKeys() {
-                    ['instruments', 'consumables'].forEach(cat => {
-                        if (!this.categories[cat]) return;
-                        this.displayMonths.forEach(ym => {
-                            for (let dept in this.categories[cat]) {
-                                if (!this.checkDates[cat]) this.checkDates[cat] = {};
-                                if (!this.checkDates[cat][dept]) this.checkDates[cat][dept] = {};
-                                if (this.checkDates[cat][dept][ym] === undefined) this.checkDates[cat][dept][ym] = '';
-                                if (!this.inputs[cat]) this.inputs[cat] = {};
-                                if (!this.inputs[cat][dept]) this.inputs[cat][dept] = {};
-                                this.categories[cat][dept].forEach(item => {
-                                    if (!this.inputs[cat][dept][item.id]) this.inputs[cat][dept][item.id] = {};
-                                    if (this.inputs[cat][dept][item.id][ym] === undefined) this.inputs[cat][dept][item.id][ym] = '';
-                                });
-                            }
-                        });
-                    });
+                    if (!this.categories) this.categories = { instruments: {}, consumables: {} };
+                    if (!this.categories.instruments) this.categories.instruments = {};
+                    if (!this.categories.consumables) this.categories.consumables = {};
+                    if (!this.inputs) this.inputs = { instruments: {}, consumables: {} };
+                    if (!this.checkDates) this.checkDates = { instruments: {}, consumables: {} };
+                    this.syncDeptLists();
                 },
 
                 openDeptModal(mode) {
@@ -2906,6 +3189,7 @@
                         if (this.categories[cat][name]) { this.showToast('⚠️ 同名の科目が既に存在します', 'warn'); return; }
                         this.saveStateForUndo();
                         this.categories[cat][name] = [];
+                        this.syncDeptLists();
                         this.switchTab(cat, name);
                         this.ensureKeys();
                         this.schedulePersist(true);
@@ -2923,7 +3207,10 @@
                             if (store[cat]?.[oldName]) { store[cat][name] = store[cat][oldName]; delete store[cat][oldName]; }
                         });
                         this.activeTab = name;
+                        this.syncDeptLists();
+                        this.refreshDeptLocations();
                         this.flushPersist();
+                        this.renderTableBody();
                         this.recalcBadges();
                         this.deptModal.show = false;
                         this.showToast(`✅ 科目名を「${name}」に変更しました`);
@@ -2935,7 +3222,10 @@
                     if (!confirm(`科目「${this.activeTab}」を削除しますか？`)) return;
                     this.saveStateForUndo();
                     delete this.categories[this.activeCat][this.activeTab];
+                    this.syncDeptLists();
                     this.setDefaultActiveTab();
+                    this.refreshDeptLocations();
+                    this.renderTableBody();
                     this.schedulePersist(true);
                     this.showToast('🗑 科目を削除しました');
                 },
@@ -2956,7 +3246,7 @@
                         this.timestamps.itemAlerts[item.id] = nowTs;
                     });
                     this.bulkAlertModal.show = false;
-                    this.schedulePersist(true);
+                    this.schedulePersist(true, this.activeCat, this.activeTab);
                     this.showToast(`⚙️ 「${this.activeTab}」全${items.length}件を${m}ヶ月前アラートに設定しました`);
                 },
 
@@ -3077,8 +3367,8 @@
                     this.showToast('📊 全体集計レポート（4シート）を出力しました');
                 },
 
-                changeYear(delta) { this.currentYear += delta; this.ensureKeys(); this.recalcBadges(); },
-                toggleEditMode() { this.isEditMode = !this.isEditMode; if (!this.isEditMode) this.history = []; },
+                changeYear(delta) { this.currentYear += delta; this.ensureKeys(); this.renderTableBody(); this.recalcBadges(); },
+                toggleEditMode() { this.isEditMode = !this.isEditMode; if (!this.isEditMode) this.history = []; this.renderTableBody(); },
 
                 openItemAlertModal(cat, dept, item) {
                     this.alertModalItem = item;
@@ -3097,7 +3387,7 @@
                             this.alertModalItem.memo = newMemo;
                             this.alertModalItem.updatedAt = Date.now();
                         }
-                        this.schedulePersist(true);
+                        this.schedulePersist(true, this.activeCat, this.activeTab);
                         this.showToast('✅ 個別設定を保存しました');
                     }
                     this.isItemAlertModalOpen = false;
@@ -3162,7 +3452,8 @@
                     if (this.itemModalMode === 'edit' && this.editTargetIndex >= 0) {
                         const t = this.categories[cat][dept][this.editTargetIndex];
                         t.name = name; t.location = loc || '-'; t.color = itemColor; t.memo = memo; t.updatedAt = Date.now();
-                        this.schedulePersist(true);
+                        this.refreshDeptLocations();
+                        this.schedulePersist(true, cat, dept);
                         this.isAddModalOpen = false;
                         this.showToast('✅ 物品情報を更新しました');
                         return;
@@ -3180,7 +3471,8 @@
                         else this.categories[cat][dept].push(newItem);
                     }
                     this.ensureKeys();
-                    this.schedulePersist(true);
+                    this.refreshDeptLocations();
+                    this.schedulePersist(true, cat, dept);
                     this.isAddModalOpen = false;
                     this.showToast('✅ 新しい物品を追加しました');
                 },
@@ -3190,7 +3482,8 @@
                     if (confirm(`「${name}」を削除しますか？`)) {
                         this.saveStateForUndo();
                         this.categories[cat][dept].splice(index, 1);
-                        this.schedulePersist(true);
+                        this.refreshDeptLocations();
+                        this.schedulePersist(true, cat, dept);
                         this.showToast('🗑 物品を削除しました');
                     }
                 },
@@ -3200,7 +3493,7 @@
                     if (target < 0 || target >= arr.length) return;
                     this.saveStateForUndo();
                     const tmp = arr[index]; arr[index] = arr[target]; arr[target] = tmp;
-                    this.schedulePersist(true);
+                    this.schedulePersist(true, cat, dept);
                 },
 
                 async handleFileUpload(event, categoryKey) {
@@ -3289,8 +3582,10 @@
                         this.activeCat = categoryKey;
                         this.activeTab = Object.keys(extractedData)[0] || '';
                         this.ensureKeys();
+                        this.refreshDeptLocations();
                         this.flushPersist();
                         this.recalcBadges();
+                        if (this.isSetupComplete) this.renderTableBody();
                         event.target.value = '';
                         this.showToast(`✅ Excelを読み込みました（${Object.keys(extractedData).length}科）`);
                     } catch (error) { this.showToast('❌ Excelの読み込みに失敗しました', 'error'); }
@@ -3312,7 +3607,7 @@
                 stepPadRow(delta, silentEnd = false) {
                     this.cancelPadAutoClose();
                     if (!this.padTarget || this.padTarget.type !== 'item') return false;
-                    const rows = this.filteredItems;
+                    const rows = this.displayedRows;
                     const nextIdx = rows.findIndex(r => r.item.id === this.padTarget.item.id) + delta;
                     if (nextIdx < 0 || nextIdx >= rows.length) {
                         if (!silentEnd) this.showToast(delta < 0 ? '先頭の物品です' : '最後の物品です');
@@ -3701,18 +3996,35 @@
 
                 jumpToDept(cat, dept, keepSearch = false) {
                     this.isDashboardOpen = false;
-                    if (!keepSearch) this.searchQuery = '';
+                    if (!keepSearch) {
+                        this.searchQuery = '';
+                        this.crossDeptHits = [];
+                    }
                     this.onlyAlertFilter = false;
                     this.onlyUnfilledFilter = false;
-                    this.switchTab(cat, dept);
+                    this.locationFilter = '';
+                    const changed = (this.activeCat !== cat || this.activeTab !== dept);
+                    this.activeCat = cat;
+                    this.activeTab = dept;
+                    this.refreshDeptLocations();
+                    this.renderTableBody();
+                    if (keepSearch && this.searchQuery.trim()) this.updateCrossDeptHits();
+                    if (changed && this.$refs?.tableContainer) this.$refs.tableContainer.scrollTop = 0;
                 },
 
                 jumpToItem(cat, dept, itemId, keepSearch = false) {
-                    this.jumpToDept(cat, dept, keepSearch);
+                    clearTimeout(this._highlightTimer);
                     this.highlightedItemId = itemId;
+                    this.jumpToDept(cat, dept, keepSearch);
                     this.$nextTick(() => {
-                        document.getElementById('row_' + itemId)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-                        setTimeout(() => { if (this.highlightedItemId === itemId) this.highlightedItemId = null; }, 3000);
+                        const rowEl = document.getElementById('row_' + itemId);
+                        if (rowEl) rowEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                        this._highlightTimer = setTimeout(() => {
+                            if (this.highlightedItemId === itemId) {
+                                this.highlightedItemId = null;
+                                document.getElementById('row_' + itemId)?.classList.remove('highlight-row');
+                            }
+                        }, 3000);
                     });
                 }
             };

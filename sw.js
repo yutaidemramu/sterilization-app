@@ -1,4 +1,4 @@
-const CACHE_NAME = 'op-sterilization-v41';
+const CACHE_NAME = 'op-sterilization-v42';
 const urlsToCache = [
     './',
     './index.html',
@@ -50,21 +50,22 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
     if (event.request.method !== 'GET') return;
 
+    const reqUrl = new URL(event.request.url);
+    // sw.js 自身は常にネットワーク直通（更新チェックが旧キャッシュに阻まれるのを防止）
+    if (reqUrl.pathname.endsWith('/sw.js')) return;
+
     event.respondWith(
         caches.match(event.request, { ignoreSearch: true }).then(cachedResponse => {
             if (cachedResponse) {
-                fetch(event.request).then(networkResponse => {
-                    if (networkResponse && networkResponse.status === 200 && networkResponse.type !== 'opaque') {
-                        caches.open(CACHE_NAME).then(cache => cache.put(event.request, networkResponse.clone()));
-                    }
-                }).catch(() => {});
                 return cachedResponse;
             }
 
             return fetch(event.request).then(networkResponse => {
                 if (networkResponse && (networkResponse.status === 200 || networkResponse.type === 'opaque')) {
                     const responseToCache = networkResponse.clone();
-                    caches.open(CACHE_NAME).then(cache => cache.put(event.request, responseToCache));
+                    event.waitUntil(
+                        caches.open(CACHE_NAME).then(cache => cache.put(event.request, responseToCache)).catch(() => {})
+                    );
                 }
                 return networkResponse;
             }).catch(() => {

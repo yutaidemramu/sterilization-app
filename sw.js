@@ -1,5 +1,5 @@
-// OP室 滅菌期限管理 Service Worker (v49)
-const CACHE_NAME = 'op-sterilization-v49';
+// OP室 滅菌期限管理 Service Worker (v54)
+const CACHE_NAME = 'op-sterilization-v54';
 const urlsToCache = [
     './',
     './index.html',
@@ -88,8 +88,11 @@ self.addEventListener('fetch', event => {
             }).catch(() => {
                 const acceptHeader = event.request.headers.get('accept') || '';
                 if (event.request.mode === 'navigate' || acceptHeader.includes('text/html')) {
-                    return caches.match('./index.html', { ignoreSearch: true });
+                    return caches.match('./index.html', { ignoreSearch: true })
+                        .then(r => r || caches.match('./', { ignoreSearch: true }))
+                        .then(r => r || new Response('オフラインのためキャッシュが見つかりません。オンライン時に再読み込みしてください。', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }));
                 }
+                return new Response('', { status: 504 });
             });
         })
     );

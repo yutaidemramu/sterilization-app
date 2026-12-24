@@ -9,7 +9,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="manifest" href="./manifest.json">
     <link rel="apple-touch-icon" href="./icon.png">
-    <title>OP室 滅菌期限管理（v42 実運用完全対応版）</title>
+    <title>OP室 滅菌期限管理（v43 IndexedDB大容量・即起動版）</title>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/tailwindcss/2.2.19/tailwind.min.css" rel="stylesheet">
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/alpinejs/3.13.3/cdn.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -280,7 +280,7 @@
                     <div>
                         <div class="flex items-center gap-2">
                             <h1 class="text-base md:text-lg font-bold leading-tight">OP室 滅菌期限管理</h1>
-                            <span class="fs-11 bg-blue-800 text-blue-200 px-1.5 py-0.5 rounded font-semibold">v42</span>
+                            <span class="fs-11 bg-blue-800 text-blue-200 px-1.5 py-0.5 rounded font-semibold">v43</span>
                         </div>
                         <div class="flex items-center gap-2 fs-11 text-blue-200 mt-0.5">
                             <span class="inline-flex items-center gap-1 px-1.5 rounded-full font-semibold"
@@ -293,7 +293,7 @@
                     </div>
                 </div>
 
-                <div class="flex gap-1.5 md:gap-2 flex-wrap items-center" x-show="isSetupComplete" x-cloak>
+                <div class="flex gap-1.5 md:gap-2 flex-wrap items-center" x-cloak>
                     <!-- 直接PWAインストールボタン（対応時のみ表示） -->
                     <button x-show="deferredInstallPrompt" @click="triggerPwaInstall()" class="tap-btn text-xs md:text-sm font-bold bg-green-500 hover:bg-green-400 text-white px-2.5 py-1.5 rounded-xl shadow-sm">
                         📲 インストール
@@ -341,7 +341,7 @@
             </div>
 
             <!-- 編集モード操作バー -->
-            <div x-show="isEditMode && isSetupComplete" x-cloak class="bg-indigo-600 text-white px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs font-bold flex-shrink-0 no-print">
+            <div x-show="isEditMode" x-cloak class="bg-indigo-600 text-white px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs font-bold flex-shrink-0 no-print">
                 <span>🛠 編集モード中：物品の追加・編集・並び替え・削除ができます</span>
                 <div class="flex items-center gap-1.5 flex-wrap">
                     <button @click="openDeptModal('add')" class="tap-btn bg-indigo-800 hover:bg-indigo-900 px-2.5 py-1 rounded-lg">＋ 科目追加</button>
@@ -352,74 +352,12 @@
                 </div>
             </div>
 
-            <!-- 初期セットアップ画面 -->
-            <div x-show="!isSetupComplete" x-cloak class="p-4 md:p-8 flex flex-col items-center flex-1 text-center bg-white overflow-y-auto">
-                <!-- 動作環境＆インストール診断アラート（問題がある時だけ目立たせる） -->
-                <div x-show="!envDiag.isHttps || !envDiag.manifestOk" class="w-full max-w-3xl mb-4 bg-red-50 border-2 border-red-300 rounded-2xl p-3.5 text-left text-xs text-red-900">
-                    <div class="font-black text-sm mb-1">⚠️ この開き方ではアプリをインストールできません</div>
-                    <div x-show="!envDiag.isHttps">・現在のアドレスが <strong>file://（パソコン内の直接開き）またはHTTP</strong> です。インストールとオフライン保存を使うには、必ず <strong>https://</strong> で始まる公開URLを Edge / Chrome の通常ウィンドウで開いてください。</div>
-                    <div x-show="envDiag.isHttps && !envDiag.manifestOk">・同じフォルダに <code>manifest.json</code> が見つかりません。GitHubリポジトリに <code>manifest.json</code> と <code>icon.png</code> があるか確認してください。</div>
+            <!-- メイン管理画面（最初から直接起動） -->
+            <div class="flex flex-col flex-1 min-h-0" x-cloak>
+                <!-- 動作環境警告バナー（file:// 直開き時などインストール不可環境のみ表示） -->
+                <div x-show="!envDiag.isHttps" x-cloak class="bg-red-50 border-b border-red-300 px-3 py-1.5 text-xs text-red-900 flex items-center justify-between gap-2 flex-shrink-0 no-print">
+                    <span>⚠️ <strong>file://（ローカル直開き）</strong>ではオフライン保存・インストールが制限されます。必ず <strong>https://</strong> のURLから開いてください。</span>
                 </div>
-                <div x-show="deferredInstallPrompt" class="w-full max-w-3xl mb-4 bg-green-50 border-2 border-green-300 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2 text-left text-xs">
-                    <span class="font-bold text-green-900">📲 このパソコンにアプリとしてインストールできます</span>
-                    <button @click="triggerPwaInstall()" class="tap-btn bg-green-600 hover:bg-green-700 text-white font-bold px-4 py-1.5 rounded-xl shadow">今すぐインストール</button>
-                </div>
-                <h2 class="text-2xl font-bold text-gray-800 mb-2">🔧 初期セットアップ</h2>
-                <p class="text-gray-500 mb-6 max-w-2xl text-sm md:text-base">Excelファイルを読み込むか、ホストPC・他端末の同期ファイル（.json）から開始してください。</p>
-
-                <div class="w-full max-w-3xl mb-6 bg-gray-50 border border-gray-200 rounded-2xl p-4 flex flex-col md:flex-row items-center justify-between gap-3 text-left">
-                    <div>
-                        <div class="font-bold text-gray-800 text-sm">📱 この端末の名前（任意・推奨）</div>
-                        <div class="text-xs text-gray-500">提出ファイル名に自動で付くため、ホストPC側でどの端末のデータか一目で分かります。</div>
-                    </div>
-                    <input type="text" x-model="deviceName" @change="saveSettings()" placeholder="例: OPタブレット1 / ホストPC"
-                           class="border-2 border-gray-300 rounded-xl px-3 py-2 text-sm font-bold w-full md:w-60 focus:outline-none focus:border-blue-500">
-                </div>
-
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 w-full max-w-3xl mb-6">
-                    <div class="bg-blue-50 border-2 border-blue-200 rounded-2xl p-6 flex flex-col items-center gap-4 shadow-sm">
-                        <h3 class="font-bold text-blue-900 text-lg">🛠 器械定数表</h3>
-                        <div x-show="instDeptList.length > 0" class="text-green-700 font-bold bg-green-100 px-4 py-2 rounded-xl w-full text-sm">
-                            ✅ 読込完了（<span x-text="instDeptList.length"></span>科）
-                        </div>
-                        <label class="tap-btn bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-xl shadow cursor-pointer w-full">
-                            📁 Excelファイルを選択
-                            <input type="file" class="hidden" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,*/*" @change="e => handleFileUpload(e, 'instruments')">
-                        </label>
-                    </div>
-
-                    <div class="bg-green-50 border-2 border-green-200 rounded-2xl p-6 flex flex-col items-center gap-4 shadow-sm">
-                        <h3 class="font-bold text-green-900 text-lg">🩹 消耗品一覧表</h3>
-                        <div x-show="consDeptList.length > 0" class="text-green-700 font-bold bg-green-100 px-4 py-2 rounded-xl w-full text-sm">
-                            ✅ 読込完了（<span x-text="consDeptList.length"></span>科）
-                        </div>
-                        <label class="tap-btn bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-6 rounded-xl shadow cursor-pointer w-full">
-                            📁 Excelファイルを選択
-                            <input type="file" class="hidden" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,*/*" @change="e => handleFileUpload(e, 'consumables')">
-                        </label>
-                    </div>
-                </div>
-
-                <div class="mb-6 p-5 bg-purple-50 rounded-2xl border-2 border-purple-200 w-full max-w-3xl flex flex-col md:flex-row items-center justify-between gap-4 shadow-sm">
-                    <div class="text-left">
-                        <p class="text-purple-900 font-bold">🔄 同期データ（.json）から開始・復元</p>
-                        <p class="text-xs text-purple-700 mt-0.5">複数ファイルの一括選択や、画面へのドラッグ＆ドロップにも対応しています。</p>
-                    </div>
-                    <label class="tap-btn bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-6 rounded-xl shadow cursor-pointer whitespace-nowrap">
-                        📂 同期ファイルを選択
-                        <input type="file" accept=".json,application/json,text/plain,*/*" multiple class="hidden" @change="e => { previewSyncFiles(e.target.files); e.target.value = ''; }">
-                    </label>
-                </div>
-
-                <button x-show="instDeptList.length > 0 || consDeptList.length > 0"
-                        @click="completeSetup()"
-                        class="tap-btn bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-lg py-4 px-12 rounded-full shadow-xl">
-                    管理画面へ進む ➡
-                </button>
-            </div>
-
-            <!-- メイン管理画面 -->
-            <div x-show="isSetupComplete" x-cloak class="flex flex-col flex-1 min-h-0">
 
                 <!-- ツールバー -->
                 <div class="app-toolbar bg-gray-100 px-3 py-1.5 border-b border-gray-200 flex flex-wrap justify-between items-center gap-2 flex-shrink-0 no-print">
@@ -552,28 +490,49 @@
                     </div>
                 </div>
 
-                <!-- データ0件（未読み込み）時の即時案内カード -->
-                <div x-show="!hasMasterData()" x-cloak class="flex-1 flex flex-col items-center justify-center p-6 text-center bg-gray-50">
+                <!-- 起動データ読み込み中（チラつき防止） -->
+                <div x-show="isBooting" class="flex-1 flex flex-col items-center justify-center p-6 text-center bg-gray-50 text-gray-500 text-sm font-bold">
+                    <div class="text-3xl mb-2">⏳</div>
+                    <div>データを読み込んでいます...</div>
+                </div>
+
+                <!-- データ0件（未読み込み）時の即時案内カード（タブレットはExcel不要・正本JSONのみで即開始） -->
+                <div x-show="!isBooting && !hasMasterData()" x-cloak class="flex-1 flex flex-col items-center justify-center p-4 md:p-6 text-center bg-gray-50 overflow-y-auto">
                     <div class="bg-white border-2 border-blue-200 rounded-2xl p-6 max-w-lg w-full shadow-md flex flex-col items-center gap-4">
-                        <div class="text-4xl">📭</div>
-                        <h3 class="text-lg font-bold text-gray-800">この端末にはまだ滅菌物データが読み込まれていません</h3>
+                        <div class="text-4xl">📱</div>
+                        <h3 class="text-lg font-bold text-gray-800">準備は1タップだけ（タブレットへのExcel転送は不要です）</h3>
                         <p class="text-xs text-gray-600 leading-relaxed">
-                            データは端末ごとに保存されます。デスクトップPCから出力した同期ファイル（.json）を読み込むか、Excelファイルを読み込んでください。
+                            ホストPCから配布された<strong>「ホスト正本ファイル（.json）」</strong>を読み込むと、全科の器械・消耗品リストと最新の滅菌期限がそのまま入ります。
                         </p>
-                        <div class="flex flex-col sm:flex-row gap-2 w-full">
-                            <label class="tap-btn flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-xl shadow cursor-pointer text-sm">
-                                📂 同期ファイル(.json)を読込
-                                <input type="file" accept=".json,application/json,text/plain,*/*" multiple class="hidden" @change="e => { previewSyncFiles(e.target.files); e.target.value = ''; }">
-                            </label>
-                            <button @click="isSetupComplete = false" class="tap-btn flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-4 rounded-xl shadow text-sm">
-                                📁 Excel読込（初期画面へ）
+                        <label class="tap-btn w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3.5 px-5 rounded-xl shadow cursor-pointer text-sm md:text-base">
+                            👑 ホスト正本 / 同期ファイル（.json）を読み込む
+                            <input type="file" accept=".json,application/json,text/plain,*/*" multiple class="hidden" @change="e => { previewSyncFiles(e.target.files); e.target.value = ''; }">
+                        </label>
+                        <button x-show="defaultMasterAvailable" @click="loadDefaultMasterFromServer(true)"
+                                class="tap-btn w-full bg-green-600 hover:bg-green-700 text-white font-bold py-2.5 px-4 rounded-xl shadow text-xs md:text-sm">
+                            📦 サーバー配置済みの初期マスターを読み込む
+                        </button>
+                        <div class="w-full border-t border-gray-200 pt-3 flex flex-col gap-2">
+                            <div class="fs-11 text-gray-500 font-bold">ホストPCで初めてリストを作成する場合：</div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <label class="tap-btn bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-300 font-bold py-2 px-3 rounded-xl cursor-pointer text-xs">
+                                    🛠 器械定数 Excelを読込
+                                    <input type="file" class="hidden" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,*/*" @change="e => handleFileUpload(e, 'instruments')">
+                                </label>
+                                <label class="tap-btn bg-green-50 hover:bg-green-100 text-green-900 border border-green-300 font-bold py-2 px-3 rounded-xl cursor-pointer text-xs">
+                                    🩹 消耗品 Excelを読込
+                                    <input type="file" class="hidden" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,*/*" @change="e => handleFileUpload(e, 'consumables')">
+                                </label>
+                            </div>
+                            <button @click="isEditMode = true; openDeptModal('add')" class="tap-btn text-xs text-indigo-700 hover:underline font-bold pt-1">
+                                ＋ Excelを使わず手動で科目を作成する
                             </button>
                         </div>
                     </div>
                 </div>
 
                 <!-- メインテーブル -->
-                <div class="table-container" x-ref="tableContainer" x-show="hasMasterData()">
+                <div class="table-container" x-ref="tableContainer" x-show="!isBooting && hasMasterData()">
                     <table class="min-w-full border-collapse border border-gray-300 text-center whitespace-nowrap">
                         <thead class="bg-gray-200 text-xs md:text-sm">
                             <tr>
@@ -717,11 +676,8 @@
                     </div>
                 </div>
 
-                <!-- ホストPC向け：配布用正本出力＆年度引継 -->
+                <!-- ホストPC向け：配布用正本出力＆Excel読込＆年度引継 -->
                 <div class="flex flex-col gap-2">
-                    <button @click="isMenuModalOpen = false; isSetupComplete = false" class="tap-btn bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-300 font-bold py-2 px-4 rounded-xl text-xs md:text-sm">
-                        📁 Excel読込・初期セットアップ画面を開く
-                    </button>
                     <div class="text-xs font-bold text-purple-800">👑 ホストPC・年度更新メンテナンス</div>
                     <button x-show="canWebShareFiles" @click="isMenuModalOpen = false; shareSyncDataNative()" class="tap-btn bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 px-4 rounded-xl text-sm shadow-sm">
                         📲 Android共有で提出（Quick Share / ファイル保存）
@@ -732,6 +688,16 @@
                     <button @click="carryOverFromPrevFiscalYear()" class="tap-btn bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-300 font-bold py-2.5 px-4 rounded-xl text-sm">
                         📅 前年度3月の期限を <span x-text="currentYear + '年4月'"></span> へ一括引継
                     </button>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                        <label class="tap-btn bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-300 font-bold py-2 px-3 rounded-xl text-xs text-center cursor-pointer">
+                            🛠 器械定数 Excelを読込
+                            <input type="file" class="hidden" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,*/*" @change="e => { isMenuModalOpen = false; handleFileUpload(e, 'instruments'); }">
+                        </label>
+                        <label class="tap-btn bg-green-50 hover:bg-green-100 text-green-900 border border-green-300 font-bold py-2 px-3 rounded-xl text-xs text-center cursor-pointer">
+                            🩹 消耗品一覧 Excelを読込
+                            <input type="file" class="hidden" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,*/*" @change="e => { isMenuModalOpen = false; handleFileUpload(e, 'consumables'); }">
+                        </label>
+                    </div>
                 </div>
 
                 <!-- Excel出力・印刷 -->
@@ -771,13 +737,41 @@
 
                 <!-- システム自己診断 -->
                 <div class="bg-gray-50 p-3 rounded-xl border border-gray-200 flex flex-col gap-2 text-xs">
-                    <div class="font-bold text-gray-700">🩺 システム自己診断＆オフライン状態</div>
+                    <div class="font-bold text-gray-700">🩺 システム自己診断＆大容量ストレージ状態</div>
                     <div class="flex justify-between text-gray-600">
-                        <span>💾 端末データ使用量</span>
+                        <span>🗄 保存方式</span>
+                        <strong :class="storageMode === 'indexeddb' ? 'text-green-700' : 'text-yellow-700'"
+                                x-text="storageMode === 'indexeddb' ? '✅ IndexedDB（大容量・ほぼ無制限）' : '⚠️ localStorage（5MB互換）'"></strong>
+                    </div>
+                    <div class="flex justify-between text-gray-600">
+                        <span>💾 ブラウザ保存枠の使用状況</span>
                         <strong x-text="storageUsageText"></strong>
                     </div>
                     <div class="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
-                        <div class="h-full bg-blue-600" :style="'width:' + Math.min(100, storageUsagePercent) + '%'"></div>
+                        <div class="h-full" :class="storageUsagePercent > 80 ? 'bg-red-500' : 'bg-blue-600'" :style="'width:' + Math.min(100, Math.max(storageUsagePercent, storageBreakdown.appTotalKB > 0 ? 1 : 0)) + '%'"></div>
+                    </div>
+                    <!-- 容量内訳ボックス -->
+                    <div class="bg-white border border-gray-200 rounded-lg p-2.5 flex flex-col gap-1 fs-11 text-gray-600">
+                        <div class="flex justify-between font-bold text-blue-900 border-b border-gray-100 pb-1">
+                            <span>📊 このアプリのデータ合計</span>
+                            <span x-text="storageBreakdown.appTotalLabel"></span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span>・物品マスター（科・物品・メモ）</span>
+                            <span class="font-semibold text-gray-800" x-text="storageBreakdown.masterLabel"></span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span>・滅菌期限の入力履歴</span>
+                            <span class="font-semibold text-gray-800" x-text="storageBreakdown.inputsLabel"></span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span>・同期用タイムスタンプ / 確認日他</span>
+                            <span class="font-semibold text-gray-800" x-text="storageBreakdown.metaLabel"></span>
+                        </div>
+                        <div class="flex justify-between border-t border-gray-100 pt-1 mt-0.5">
+                            <span>🌐 同URLドメイン内の他アプリ(localStorage)</span>
+                            <span class="font-semibold" :class="storageBreakdown.otherLsKB > 1000 ? 'text-yellow-700' : 'text-gray-700'" x-text="storageBreakdown.otherLsLabel"></span>
+                        </div>
                     </div>
                     <div class="flex justify-between text-gray-600">
                         <span>📡 オフライン部品キャッシュ</span>
@@ -1472,6 +1466,70 @@
         </div>
     </div>
     <script>
+        // ========== 🗄 大容量ストレージ（IndexedDB）ラッパー ==========
+        const opIDB = {
+            dbName: 'op_sterilization_db_v1',
+            storeName: 'kv',
+            _dbPromise: null,
+            isSupported() {
+                try { return typeof indexedDB !== 'undefined' && indexedDB !== null; } catch (e) { return false; }
+            },
+            open() {
+                if (!this.isSupported()) return Promise.reject(new Error('IndexedDB unavailable'));
+                if (this._dbPromise) return this._dbPromise;
+                this._dbPromise = new Promise((resolve, reject) => {
+                    try {
+                        const req = indexedDB.open(this.dbName, 1);
+                        req.onupgradeneeded = () => {
+                            const db = req.result;
+                            if (!db.objectStoreNames.contains(this.storeName)) {
+                                db.createObjectStore(this.storeName);
+                            }
+                        };
+                        req.onsuccess = () => {
+                            const db = req.result;
+                            db.onversionchange = () => { db.close(); this._dbPromise = null; };
+                            resolve(db);
+                        };
+                        req.onerror = () => { this._dbPromise = null; reject(req.error || new Error('IDB open failed')); };
+                        req.onblocked = () => { this._dbPromise = null; reject(new Error('IDB blocked')); };
+                    } catch (e) {
+                        this._dbPromise = null;
+                        reject(e);
+                    }
+                });
+                return this._dbPromise;
+            },
+            async get(key) {
+                const db = await this.open();
+                return new Promise((resolve, reject) => {
+                    const tx = db.transaction(this.storeName, 'readonly');
+                    const req = tx.objectStore(this.storeName).get(key);
+                    req.onsuccess = () => resolve(req.result);
+                    req.onerror = () => reject(req.error);
+                });
+            },
+            async set(key, value) {
+                const db = await this.open();
+                return new Promise((resolve, reject) => {
+                    const tx = db.transaction(this.storeName, 'readwrite');
+                    tx.objectStore(this.storeName).put(value, key);
+                    tx.oncomplete = () => resolve(true);
+                    tx.onerror = () => reject(tx.error || new Error('IDB write failed'));
+                    tx.onabort = () => reject(tx.error || new Error('IDB write aborted'));
+                });
+            },
+            async del(key) {
+                const db = await this.open();
+                return new Promise((resolve, reject) => {
+                    const tx = db.transaction(this.storeName, 'readwrite');
+                    tx.objectStore(this.storeName).delete(key);
+                    tx.oncomplete = () => resolve(true);
+                    tx.onerror = () => reject(tx.error);
+                });
+            }
+        };
+
         function appData() {
             const now = new Date();
             const defaultFY = now.getMonth() < 3 ? now.getFullYear() - 1 : now.getFullYear();
@@ -1485,7 +1543,9 @@
                 waitingWorker: null,
                 offlineCacheCount: 0,
 
-                isSetupComplete: false,
+                isBooting: true,
+                defaultMasterAvailable: false,
+                storageMode: 'indexeddb',
                 isEditMode: false,
                 currentYear: defaultFY,
                 currentYM: currentYM,
@@ -1564,6 +1624,12 @@
                 isMenuModalOpen: false,
                 storageUsageText: '-',
                 storageUsagePercent: 0,
+                storageBreakdown: {
+                    appTotalKB: 0, appTotalLabel: '-',
+                    masterLabel: '-', inputsLabel: '-', metaLabel: '-',
+                    otherLsKB: 0, otherLsLabel: '-'
+                },
+                _persistPromise: Promise.resolve(),
                 syncPreview: { show: false, mode: 'merge', forceIncoming: false, detectedMasterPack: false, files: [], parsedList: [], addedItems: 0, mappedByName: 0, deletedApplied: 0, updatedMeta: 0, updatedCells: 0, updatedChecks: 0, conflicts: [], skippedCells: [], touchedDepts: [], otherFY: null },
                 syncSummary: { show: false, mode: 'merge', files: 0, addedItems: 0, deletedApplied: 0, updatedCells: 0, updatedChecks: 0, touchedDepts: [], otherFY: null },
                 deptModal: { show: false, mode: 'add', cat: 'instruments', name: '' },
@@ -2133,23 +2199,74 @@
                     return (ic + cc) > 0;
                 },
 
+                buildPersistPayload() {
+                    return JSON.parse(JSON.stringify({
+                        categories: this.categories,
+                        inputs: this.inputs,
+                        checkDates: this.checkDates,
+                        itemAlerts: this.itemAlerts,
+                        timestamps: this.timestamps,
+                        deletedItems: this.deletedItems,
+                        deletedDepts: this.deletedDepts,
+                        savedAt: Date.now()
+                    }));
+                },
+
+                clearLegacyLocalStorageData() {
+                    ['op_master_data_v4', 'op_inputs_v4', 'op_check_dates_v4', 'op_item_alerts_v4', 'op_timestamps_v15', 'op_deletions_v40']
+                        .forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+                },
+
                 flushPersist() {
                     clearTimeout(this._saveTimer);
-                    if (this._isResetting) return;
+                    if (this._isResetting) return Promise.resolve();
+                    this.saveSettings();
+                    if (this.isBooting) return Promise.resolve();
+
+                    const payload = this.buildPersistPayload();
+                    if (this.hasMasterData()) {
+                        try { localStorage.removeItem('op_skip_default_autoload'); } catch (e) {}
+                    }
+
+                    if (this.storageMode === 'indexeddb' && opIDB.isSupported()) {
+                        this._persistPromise = this._persistPromise
+                            .catch(() => {})
+                            .then(() => opIDB.set('state', payload))
+                            .then(() => { this.storageError = false; })
+                            .catch((e) => {
+                                console.error('IndexedDB保存エラー:', e);
+                                // 万一のIDB失敗時はlocalStorageへフォールバック保存を試みる
+                                try {
+                                    localStorage.setItem('op_master_data_v4', JSON.stringify(payload.categories));
+                                    localStorage.setItem('op_inputs_v4', JSON.stringify(payload.inputs));
+                                    localStorage.setItem('op_check_dates_v4', JSON.stringify(payload.checkDates));
+                                    localStorage.setItem('op_item_alerts_v4', JSON.stringify(payload.itemAlerts));
+                                    localStorage.setItem('op_timestamps_v15', JSON.stringify(payload.timestamps));
+                                    localStorage.setItem('op_deletions_v40', JSON.stringify({ items: payload.deletedItems, depts: payload.deletedDepts }));
+                                    this.storageMode = 'localstorage';
+                                    this.storageError = false;
+                                } catch (lsErr) {
+                                    this.storageError = true;
+                                    this.showToast('❌ 端末の保存容量がいっぱいです（今すぐ提出でバックアップしてください）', 'error');
+                                }
+                            });
+                        return this._persistPromise;
+                    }
+
+                    // localStorage互換モード
                     try {
-                        this.saveSettings();
-                        if (!this.isSetupComplete && !this.hasMasterData()) return;
-                        localStorage.setItem('op_master_data_v4', JSON.stringify(this.categories));
-                        localStorage.setItem('op_inputs_v4', JSON.stringify(this.inputs));
-                        localStorage.setItem('op_check_dates_v4', JSON.stringify(this.checkDates));
-                        localStorage.setItem('op_item_alerts_v4', JSON.stringify(this.itemAlerts));
-                        localStorage.setItem('op_timestamps_v15', JSON.stringify(this.timestamps));
-                        localStorage.setItem('op_deletions_v40', JSON.stringify({ items: this.deletedItems, depts: this.deletedDepts }));
+                        localStorage.setItem('op_master_data_v4', JSON.stringify(payload.categories));
+                        localStorage.setItem('op_inputs_v4', JSON.stringify(payload.inputs));
+                        localStorage.setItem('op_check_dates_v4', JSON.stringify(payload.checkDates));
+                        localStorage.setItem('op_item_alerts_v4', JSON.stringify(payload.itemAlerts));
+                        localStorage.setItem('op_timestamps_v15', JSON.stringify(payload.timestamps));
+                        localStorage.setItem('op_deletions_v40', JSON.stringify({ items: payload.deletedItems, depts: payload.deletedDepts }));
                         this.storageError = false;
                     } catch (e) {
                         this.storageError = true;
                         this.showToast('❌ 端末の保存容量がいっぱいです（今すぐ提出でバックアップしてください）', 'error');
                     }
+                    return Promise.resolve();
                 },
 
                 saveSettings() {
@@ -2467,8 +2584,7 @@
                     Object.keys(this.deletedItems || {}).forEach(k => { if ((this.deletedItems[k] || 0) < cutoff) { delete this.deletedItems[k]; removed++; } });
                     Object.keys(this.deletedDepts || {}).forEach(k => { if ((this.deletedDepts[k] || 0) < cutoff) { delete this.deletedDepts[k]; removed++; } });
 
-                    this.flushPersist();
-                    this.openMenuModal();
+                    this.flushPersist().then(() => this.openMenuModal());
                     this.showToast(removed > 0 ? `🧹 不要データ ${removed}件 を最適化しました` : '✨ データはすでに綺麗な状態です');
                 },
 
@@ -2565,7 +2681,7 @@
                                     <div class="ps-sub">${this.currentYear}年度（4月〜翌3月） / 登録物品数: ${items.length}件</div>
                                 </div>
                                 <div style="display:flex;align-items:flex-end;">
-                                    <div class="ps-meta">印刷日: ${todayStr}<br>${this.deviceName ? '端末: ' + this.escapeHtml(this.deviceName) : 'OP室滅菌管理 v42'}</div>
+                                    <div class="ps-meta">印刷日: ${todayStr}<br>${this.deviceName ? '端末: ' + this.escapeHtml(this.deviceName) : 'OP室滅菌管理 v43'}</div>
                                     ${this.buildSignBoxHtml()}
                                 </div>
                             </div>
@@ -2735,7 +2851,7 @@
                         else if (this.syncSummary.show) this.syncSummary.show = false;
                         else if (this.deptModal.show) this.deptModal.show = false;
                         else if (this.bulkAlertModal.show) this.bulkAlertModal.show = false;
-                    } else if (!inInput && e.key === '/' && this.isSetupComplete && !this.isPadOpen) {
+                    } else if (!inInput && e.key === '/' && this.hasMasterData() && !this.isPadOpen) {
                         e.preventDefault();
                         this.$refs.searchInput?.focus();
                     } else if (!inInput && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !this.isEditMode && !this.isPadOpen) {
@@ -2751,7 +2867,7 @@
 
                 registerServiceWorker() {
                     if (!('serviceWorker' in navigator)) return;
-                    navigator.serviceWorker.register('./sw.js?v=42').then(reg => {
+                    navigator.serviceWorker.register('./sw.js?v=43').then(reg => {
                         this.swRegistration = reg;
                         if (reg.active) this.swReady = true;
                         if (reg.waiting) { this.waitingWorker = reg.waiting; this.updateAvailable = true; }
@@ -2774,9 +2890,9 @@
                     });
                 },
 
-                applyAppUpdate() {
+                async applyAppUpdate() {
                     this._isUpdating = true;
-                    this.flushPersist();
+                    await this.flushPersist();
                     if (this.waitingWorker) this.waitingWorker.postMessage({ type: 'SKIP_WAITING' });
                     else window.location.reload();
                 },
@@ -2787,7 +2903,7 @@
                         try {
                             await this.swRegistration.update();
                             setTimeout(() => {
-                                if (!this.updateAvailable) this.showToast('✅ 現在すでに最新版（v42）です');
+                                if (!this.updateAvailable) this.showToast('✅ 現在すでに最新版（v43）です');
                             }, 800);
                         } catch (e) { this.showToast('確認に失敗しました', 'error'); }
                     }
@@ -2796,7 +2912,7 @@
                 async refreshAppShellOnly() {
                     if (!navigator.onLine) { this.showToast('⚠️ オンライン時に実行してください', 'warn'); return; }
                     this._isUpdating = true;
-                    this.flushPersist();
+                    await this.flushPersist();
                     if ('serviceWorker' in navigator) {
                         const regs = await navigator.serviceWorker.getRegistrations();
                         await Promise.all(regs.map(r => r.unregister()));
@@ -2862,7 +2978,94 @@
                     }
                 },
 
-                initApp() {
+                formatBytesLabel(bytes) {
+                    if (!bytes || bytes <= 0) return '0 KB';
+                    if (bytes >= 1024 * 1024 * 1024) return (bytes / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+                    if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+                    return Math.max(1, Math.round(bytes / 1024)).toLocaleString() + ' KB';
+                },
+
+                calcUtf8Bytes(obj) {
+                    try {
+                        const str = typeof obj === 'string' ? obj : JSON.stringify(obj || '');
+                        return new Blob([str]).size;
+                    } catch (e) {
+                        return String(obj || '').length * 2;
+                    }
+                },
+
+                loadLegacyFromLocalStorage() {
+                    try {
+                        const v4Master = localStorage.getItem('op_master_data_v4');
+                        if (!v4Master) return null;
+                        const parsed = JSON.parse(v4Master);
+                        const inst = parsed?.instruments || {};
+                        const cons = parsed?.consumables || {};
+                        if (Object.keys(inst).length === 0 && Object.keys(cons).length === 0) return null;
+                        const rawTs = JSON.parse(localStorage.getItem('op_timestamps_v15') || '{}');
+                        const rawDel = JSON.parse(localStorage.getItem('op_deletions_v40') || '{}');
+                        return {
+                            categories: { instruments: inst, consumables: cons },
+                            inputs: JSON.parse(localStorage.getItem('op_inputs_v4') || '{"instruments":{},"consumables":{}}'),
+                            checkDates: JSON.parse(localStorage.getItem('op_check_dates_v4') || '{"instruments":{},"consumables":{}}'),
+                            itemAlerts: JSON.parse(localStorage.getItem('op_item_alerts_v4') || '{}'),
+                            timestamps: { inputs: rawTs.inputs || {}, checkDates: rawTs.checkDates || {}, itemAlerts: rawTs.itemAlerts || {} },
+                            deletedItems: rawDel.items || {},
+                            deletedDepts: rawDel.depts || {}
+                        };
+                    } catch (e) {
+                        console.error('旧データ読込エラー:', e);
+                        return null;
+                    }
+                },
+
+                applyLoadedState(data) {
+                    if (!data || !data.categories) return;
+                    this.categories = {
+                        instruments: data.categories.instruments || {},
+                        consumables: data.categories.consumables || {}
+                    };
+                    this.inputs = data.inputs || { instruments: {}, consumables: {} };
+                    this.checkDates = data.checkDates || { instruments: {}, consumables: {} };
+                    this.itemAlerts = data.itemAlerts || {};
+                    const st = data.timestamps || {};
+                    this.timestamps = { inputs: st.inputs || {}, checkDates: st.checkDates || {}, itemAlerts: st.itemAlerts || {} };
+                    this.deletedItems = data.deletedItems || {};
+                    this.deletedDepts = data.deletedDepts || {};
+                },
+
+                // 任意配置の ./default_master.json を自動検出・読込（イントラ配布等でゼロ設定開始に対応）
+                async loadDefaultMasterFromServer(force = false) {
+                    if (!this.envDiag.isHttps) return false;
+                    try {
+                        const res = await fetch('./default_master.json', { cache: 'no-cache' });
+                        if (!res.ok) return false;
+                        const data = await res.json();
+                        if (!data || !data.categories) return false;
+                        const ic = Object.keys(data.categories.instruments || {}).length;
+                        const cc = Object.keys(data.categories.consumables || {}).length;
+                        if (ic + cc === 0) return false;
+                        this.defaultMasterAvailable = true;
+                        if (!force && localStorage.getItem('op_skip_default_autoload') === '1') return false;
+                        this.applyLoadedState(data);
+                        this.syncDeptLists();
+                        this.setDefaultActiveTab();
+                        this.ensureKeys();
+                        this.refreshDeptLocations();
+                        await this.flushPersist();
+                        this.$nextTick(() => {
+                            this.renderTableBody();
+                            this.recalcBadges();
+                            setTimeout(() => this.scrollToCurrentMonth(), 120);
+                        });
+                        this.showToast('📦 初期マスターを自動で読み込みました');
+                        return true;
+                    } catch (e) {
+                        return false;
+                    }
+                },
+
+                async initApp() {
                     window.__OP_APP_BOOTED__ = true;
                     const bootBanner = document.getElementById('boot-error-banner');
                     if (bootBanner) bootBanner.style.display = 'none';
@@ -2901,11 +3104,14 @@
                             const ymNow = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
                             if (ymNow !== this.currentYM) {
                                 this.currentYM = ymNow;
-                                if (this.isSetupComplete) { this.renderTableBody(); this.recalcBadges(); }
+                                if (this.hasMasterData()) { this.renderTableBody(); this.recalcBadges(); }
                             }
                         }
                     });
                     this.registerServiceWorker();
+
+                    // 永続ストレージ保護をブラウザへリクエスト（Android等での自動削除防止）
+                    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) {}
 
                     try {
                         const s = JSON.parse(localStorage.getItem('op_settings_v20') || '{}');
@@ -2918,33 +3124,52 @@
                         if (Array.isArray(s.syncHistory)) this.syncHistory = s.syncHistory;
                     } catch (e) {}
 
-                    const v4Master = localStorage.getItem('op_master_data_v4');
-                    if (v4Master) {
+                    // IndexedDB からの読み込み＆旧 localStorage データの安全な自動移行
+                    let loadedData = null;
+                    let migratedNow = false;
+                    if (opIDB.isSupported()) {
                         try {
-                            const parsed = JSON.parse(v4Master);
-                            const inst = parsed?.instruments || {};
-                            const cons = parsed?.consumables || {};
-                            if (Object.keys(inst).length > 0 || Object.keys(cons).length > 0) {
-                                this.categories = { instruments: inst, consumables: cons };
-                                this.inputs = JSON.parse(localStorage.getItem('op_inputs_v4') || '{"instruments":{},"consumables":{}}');
-                                this.checkDates = JSON.parse(localStorage.getItem('op_check_dates_v4') || '{"instruments":{},"consumables":{}}');
-                                this.itemAlerts = JSON.parse(localStorage.getItem('op_item_alerts_v4') || '{}');
-                                const rawTs = JSON.parse(localStorage.getItem('op_timestamps_v15') || '{}');
-                                this.timestamps = { inputs: rawTs.inputs || {}, checkDates: rawTs.checkDates || {}, itemAlerts: rawTs.itemAlerts || {} };
-                                const rawDel = JSON.parse(localStorage.getItem('op_deletions_v40') || '{}');
-                                this.deletedItems = rawDel.items || {};
-                                this.deletedDepts = rawDel.depts || {};
-                                this.isSetupComplete = true;
+                            await opIDB.open();
+                            this.storageMode = 'indexeddb';
+                            const idbState = await opIDB.get('state');
+                            if (idbState && idbState.categories) {
+                                loadedData = idbState;
+                                // 移行完了後に残っていた旧localStorage枠を自動解放
+                                if (localStorage.getItem('op_master_data_v4')) {
+                                    this.clearLegacyLocalStorageData();
+                                }
                             } else {
-                                // 空のマスターが残っていた場合は自動で消去して初期セットアップ画面へ戻す
-                                localStorage.removeItem('op_master_data_v4');
-                                this.isSetupComplete = false;
+                                const legacy = this.loadLegacyFromLocalStorage();
+                                if (legacy) {
+                                    loadedData = legacy;
+                                    // IndexedDBへ書き込んで読み戻し検証に成功してから旧localStorageを解放
+                                    await opIDB.set('state', { ...legacy, savedAt: Date.now() });
+                                    const verify = await opIDB.get('state');
+                                    if (verify && verify.categories) {
+                                        this.clearLegacyLocalStorageData();
+                                        try { localStorage.setItem('op_idb_migrated_v43', '1'); } catch (e) {}
+                                        migratedNow = true;
+                                    }
+                                }
                             }
-                        } catch (e) { console.error('復元エラー:', e); }
+                        } catch (e) {
+                            console.warn('IndexedDB利用不可のためlocalStorageへフォールバック:', e);
+                            this.storageMode = 'localstorage';
+                            loadedData = this.loadLegacyFromLocalStorage();
+                        }
+                    } else {
+                        this.storageMode = 'localstorage';
+                        loadedData = this.loadLegacyFromLocalStorage();
                     }
 
+                    if (loadedData) {
+                        this.applyLoadedState(loadedData);
+                    }
+
+                    this.isBooting = false;
                     this.syncDeptLists();
-                    if (this.isSetupComplete) {
+
+                    if (this.hasMasterData()) {
                         this.setDefaultActiveTab();
                         this.ensureKeys();
                         this.refreshDeptLocations();
@@ -2953,24 +3178,73 @@
                             this.recalcBadges();
                             setTimeout(() => this.scrollToCurrentMonth(), 120);
                         });
+                        if (migratedNow) {
+                            this.showToast('💾 大容量保存（IndexedDB）へ自動移行しました');
+                        }
+                    } else {
+                        // データ0件の場合のみ、サーバー上の default_master.json を静かに確認
+                        await this.loadDefaultMasterFromServer(false);
                     }
                 },
 
                 async openMenuModal() {
-                    this.flushPersist();
-                    let bytes = 0;
-                    for (let k in localStorage) {
-                        if (Object.prototype.hasOwnProperty.call(localStorage, k)) bytes += (localStorage[k].length + k.length) * 2;
+                    await this.flushPersist();
+
+                    // このアプリ自身のデータ内訳を算出
+                    const masterBytes = this.calcUtf8Bytes(this.categories);
+                    const inputsBytes = this.calcUtf8Bytes(this.inputs);
+                    const metaBytes = this.calcUtf8Bytes(this.timestamps) + this.calcUtf8Bytes(this.checkDates) + this.calcUtf8Bytes(this.itemAlerts) + this.calcUtf8Bytes(this.deletedItems) + this.calcUtf8Bytes(this.deletedDepts);
+                    const appTotalBytes = masterBytes + inputsBytes + metaBytes;
+
+                    // 同ドメイン内の localStorage 内訳（このアプリ以外の別アプリが占めている容量を可視化）
+                    const ownLsKeys = new Set(['op_settings_v20', 'op_idb_migrated_v43', 'op_skip_default_autoload', 'op_master_data_v4', 'op_inputs_v4', 'op_check_dates_v4', 'op_item_alerts_v4', 'op_timestamps_v15', 'op_deletions_v40']);
+                    let otherLsBytes = 0, totalLsBytes = 0;
+                    try {
+                        for (let k in localStorage) {
+                            if (Object.prototype.hasOwnProperty.call(localStorage, k)) {
+                                const sz = (localStorage[k].length + k.length) * 2;
+                                totalLsBytes += sz;
+                                if (!ownLsKeys.has(k)) otherLsBytes += sz;
+                            }
+                        }
+                    } catch (e) {}
+
+                    this.storageBreakdown = {
+                        appTotalKB: Math.round(appTotalBytes / 1024),
+                        appTotalLabel: this.formatBytesLabel(appTotalBytes),
+                        masterLabel: this.formatBytesLabel(masterBytes),
+                        inputsLabel: this.formatBytesLabel(inputsBytes),
+                        metaLabel: this.formatBytesLabel(metaBytes),
+                        otherLsKB: Math.round(otherLsBytes / 1024),
+                        otherLsLabel: otherLsBytes > 0 ? this.formatBytesLabel(otherLsBytes) : '0 KB（なし）'
+                    };
+
+                    if (this.storageMode === 'indexeddb' && navigator.storage && navigator.storage.estimate) {
+                        try {
+                            const est = await navigator.storage.estimate();
+                            const used = est.usage || appTotalBytes;
+                            const quota = est.quota || (500 * 1024 * 1024);
+                            const pct = Math.round((used / quota) * 10000) / 100;
+                            this.storageUsageText = `${this.formatBytesLabel(used)} / ${this.formatBytesLabel(quota)} (${pct}%)`;
+                            this.storageUsagePercent = pct;
+                        } catch (e) {
+                            this.storageUsageText = `${this.formatBytesLabel(appTotalBytes)}（大容量枠）`;
+                            this.storageUsagePercent = 1;
+                        }
+                    } else if (this.storageMode === 'indexeddb') {
+                        this.storageUsageText = `${this.formatBytesLabel(appTotalBytes)}（大容量枠）`;
+                        this.storageUsagePercent = 1;
+                    } else {
+                        const kb = Math.round(totalLsBytes / 1024);
+                        const pct = Math.round((kb / 5120) * 1000) / 10;
+                        this.storageUsageText = `${kb.toLocaleString()} KB / 約5,120 KB (${pct}%)`;
+                        this.storageUsagePercent = pct;
                     }
-                    const kb = Math.round(bytes / 1024);
-                    const pct = Math.round((kb / 5120) * 1000) / 10;
-                    this.storageUsageText = `${kb.toLocaleString()} KB / 約5,120 KB (${pct}%)`;
-                    this.storageUsagePercent = pct;
 
                     this.offlineCacheCount = 0;
                     if ('caches' in window) {
                         try {
-                            const cache = await caches.open('op-sterilization-v42');
+                            const cache = await caches.open('op-sterilization-v43');
                             const keys = await cache.keys();
                             this.offlineCacheCount = keys.length;
                         } catch (e) {}
@@ -2982,7 +3256,7 @@
                 exportSyncData(isMasterPack = false) {
                     this.flushPersist();
                     const syncData = {
-                        version: 42,
+                        version: 43,
                         isMasterPack: Boolean(isMasterPack),
                         deviceName: this.deviceName || (isMasterPack ? 'ホストPC' : '未設定端末'),
                         categories: this.categories,
@@ -3012,7 +3286,7 @@
                 async shareSyncDataNative() {
                     this.flushPersist();
                     const syncData = {
-                        version: 42,
+                        version: 43,
                         isMasterPack: false,
                         deviceName: this.deviceName || 'Androidタブレット',
                         categories: this.categories,
@@ -3438,8 +3712,7 @@
                         itemAlerts: this.itemAlerts,
                         timestamps: this.timestamps,
                         deletedItems: this.deletedItems,
-                        deletedDepts: this.deletedDepts,
-                        isSetupComplete: this.isSetupComplete
+                        deletedDepts: this.deletedDepts
                     }));
 
                     let stats = { addedItems: 0, deletedApplied: 0, updatedCells: 0, updatedChecks: 0, touchedDepts: [], otherFY: null };
@@ -3470,7 +3743,6 @@
                     this.syncPreview.show = false;
                     this.cellUndoStack = [];
                     this.history = [];
-                    this.isSetupComplete = true;
                     if (!this.activeCat || !this.activeTab || !this.categories[this.activeCat]?.[this.activeTab]) {
                         this.setDefaultActiveTab();
                     }
@@ -3532,7 +3804,7 @@
                     this.showToast('↩️ 同期前の状態に戻しました');
                 },
 
-                resetData() {
+                async resetData() {
                     if (!confirm('⚠️ 【確認 1/2】\nこの端末のすべてのデータを消去して初期化します。\n未提出のデータがある場合は先に「📤 提出」を行ってください。')) return;
                     if (!confirm('⚠️ 【最終確認 2/2】\n本当にすべてのデータを消去してよろしいですか？')) return;
                     this._isResetting = true;
@@ -3544,8 +3816,12 @@
                     this.timestamps = { inputs: {}, checkDates: {}, itemAlerts: {} };
                     this.deletedItems = {};
                     this.deletedDepts = {};
-                    this.isSetupComplete = false;
-                    ['op_master_data_v4', 'op_inputs_v4', 'op_check_dates_v4', 'op_item_alerts_v4', 'op_timestamps_v15', 'op_deletions_v40'].forEach(k => localStorage.removeItem(k));
+                    try { if (opIDB.isSupported()) await opIDB.del('state'); } catch (e) {}
+                    this.clearLegacyLocalStorageData();
+                    try {
+                        localStorage.removeItem('op_idb_migrated_v43');
+                        localStorage.setItem('op_skip_default_autoload', '1');
+                    } catch (e) {}
                     this.hasUnsavedExport = false;
                     this.saveSettings();
                     setTimeout(() => location.reload(), 150);
@@ -3595,19 +3871,6 @@
                     } else if (Object.keys(this.categories.consumables || {}).length > 0) {
                         this.activeCat = 'consumables'; this.activeTab = Object.keys(this.categories.consumables)[0];
                     } else { this.activeCat = ''; this.activeTab = ''; }
-                },
-
-                completeSetup() {
-                    this.isSetupComplete = true;
-                    this.setDefaultActiveTab();
-                    this.ensureKeys();
-                    this.refreshDeptLocations();
-                    this.flushPersist();
-                    this.$nextTick(() => {
-                        this.renderTableBody();
-                        this.recalcBadges();
-                        setTimeout(() => this.scrollToCurrentMonth(), 120);
-                    });
                 },
 
                 ensureKeys() {
@@ -4121,9 +4384,12 @@
                         }
                         this.ensureKeys();
                         this.refreshDeptLocations();
-                        this.flushPersist();
-                        this.recalcBadges();
-                        if (this.isSetupComplete) this.renderTableBody();
+                        await this.flushPersist();
+                        this.$nextTick(() => {
+                            this.renderTableBody();
+                            this.recalcBadges();
+                            setTimeout(() => this.scrollToCurrentMonth(), 120);
+                        });
                         event.target.value = '';
                         this.showToast(hasExisting
                             ? `✅ Excelを安全に統合しました（新規追加: ${mergeAdded}件 / 既存履歴維持: ${mergePreserved}件）`

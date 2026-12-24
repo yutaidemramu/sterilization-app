@@ -1,4 +1,5 @@
-const CACHE_NAME = 'op-sterilization-v43';
+// OP室 滅菌期限管理 Service Worker (v49)
+const CACHE_NAME = 'op-sterilization-v49';
 const urlsToCache = [
     './',
     './index.html',
@@ -53,6 +54,22 @@ self.addEventListener('fetch', event => {
     const reqUrl = new URL(event.request.url);
     // sw.js 自身は常にネットワーク直通（更新チェックが旧キャッシュに阻まれるのを防止）
     if (reqUrl.pathname.endsWith('/sw.js')) return;
+
+    // default_master.json / manifest.json はネットワーク優先（更新反映＋オフライン時フォールバック）
+    if (reqUrl.pathname.endsWith('/default_master.json') || reqUrl.pathname.endsWith('/manifest.json')) {
+        event.respondWith(
+            fetch(event.request).then(networkResponse => {
+                if (networkResponse && networkResponse.status === 200) {
+                    const copy = networkResponse.clone();
+                    event.waitUntil(
+                        caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy)).catch(() => {})
+                    );
+                }
+                return networkResponse;
+            }).catch(() => caches.match(event.request, { ignoreSearch: true }))
+        );
+        return;
+    }
 
     event.respondWith(
         caches.match(event.request, { ignoreSearch: true }).then(cachedResponse => {

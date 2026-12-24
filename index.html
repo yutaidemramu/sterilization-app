@@ -9,7 +9,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="manifest" href="./manifest.json">
     <link rel="apple-touch-icon" href="./icon.png">
-    <title>OP室 滅菌期限管理（v49 iPhone・スマホ縦横完全対応版）</title>
+    <title>OP室 滅菌期限管理（v54 5段階アップグレード・完全監査版）</title>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/tailwindcss/2.2.19/tailwind.min.css" rel="stylesheet">
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/alpinejs/3.13.3/cdn.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -361,7 +361,7 @@
                     <div>
                         <div class="flex items-center gap-2">
                             <h1 class="text-base md:text-lg font-bold leading-tight">OP室 滅菌期限管理</h1>
-                            <span class="fs-11 bg-blue-800 text-blue-200 px-1.5 py-0.5 rounded font-semibold">v49</span>
+                            <span class="fs-11 bg-blue-800 text-blue-200 px-1.5 py-0.5 rounded font-semibold">v54</span>
                         </div>
                         <div class="flex items-center gap-2 fs-11 text-blue-200 mt-0.5">
                             <span class="inline-flex items-center gap-1 px-1.5 rounded-full font-semibold"
@@ -422,7 +422,7 @@
                     <div class="min-w-0">
                         <div class="flex items-center gap-1">
                             <span class="font-bold text-sm truncate" x-text="activeTab || 'OP室 滅菌管理'"></span>
-                            <span class="fs-10 bg-blue-800 text-blue-200 px-1 rounded font-semibold flex-shrink-0">v49</span>
+                            <span class="fs-10 bg-blue-800 text-blue-200 px-1 rounded font-semibold flex-shrink-0">v54</span>
                         </div>
                         <div x-show="!isLandscapeShort" class="fs-10 text-blue-200 flex items-center gap-1.5 leading-tight">
                             <span x-text="currentYear + '年度'"></span>
@@ -479,6 +479,7 @@
                         <button @click="changeYear(-1)" class="tap-btn bg-white border border-gray-300 text-blue-800 font-bold px-2.5 py-1 rounded-lg shadow-sm hover:bg-blue-50 text-xs md:text-sm">◀ 前年</button>
                         <div class="text-base md:text-lg font-black text-blue-900 px-1.5" x-text="currentYear + '年度'"></div>
                         <button @click="changeYear(1)" class="tap-btn bg-white border border-gray-300 text-blue-800 font-bold px-2.5 py-1 rounded-lg shadow-sm hover:bg-blue-50 text-xs md:text-sm">次年 ▶</button>
+                        <button @click="jumpToTodayMonth()" class="tap-btn bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-300 font-bold px-2 py-1 rounded-lg text-xs" title="今月へ戻る">📍 今月</button>
                         <button @click="startPatrolMode()" x-show="!isEditMode && displayedCount > 0"
                                 class="tap-btn ml-1 bg-green-600 hover:bg-green-700 text-white font-bold px-3 py-1 rounded-lg shadow-sm text-xs md:text-sm"
                                 title="未入力の先頭物品から連続入力を開始します">
@@ -689,9 +690,10 @@
                     <div class="bg-white border-b border-gray-200 px-2.5 py-2 flex items-center justify-between gap-1.5 flex-shrink-0 shadow-sm">
                         <div class="flex items-center gap-1">
                             <button @click="stepMobileFocusMonth(-1)" class="tap-btn bg-gray-100 border border-gray-300 text-gray-800 font-black w-8 h-8 rounded-lg text-sm">◀</button>
-                            <div class="px-1.5 text-center">
+                            <button type="button" @click="jumpToTodayMonth()" class="px-1.5 text-center tap-btn" title="タップで今月へ戻る">
                                 <div class="text-sm font-black text-blue-900 leading-tight" x-text="formatMobileFocusMonthLabel"></div>
-                            </div>
+                                <div x-show="activeMobileYM !== currentYM" class="fs-10 font-bold text-blue-600 leading-none mt-0.5">📍今月へ</div>
+                            </button>
                             <button @click="stepMobileFocusMonth(1)" class="tap-btn bg-gray-100 border border-gray-300 text-gray-800 font-black w-8 h-8 rounded-lg text-sm">▶</button>
                         </div>
 
@@ -767,16 +769,19 @@
                             <div class="fs-11 text-blue-200">画面の見た目通りにA4用紙へピッタリ収まるよう自動整形されます</div>
                         </div>
                     </div>
-                    <div class="flex items-center gap-2">
-                        <button @click="executePrint()" class="tap-btn bg-green-500 hover:bg-green-400 text-white font-bold px-5 py-2 rounded-xl shadow text-sm flex items-center gap-1.5">
-                            🖨 このレイアウトで印刷する
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <button x-show="isPhoneLayout" @click="printSettingsOpen = !printSettingsOpen"
+                                class="tap-btn bg-blue-800 text-white px-2.5 py-1.5 rounded-xl font-bold text-xs border border-blue-600"
+                                x-text="printSettingsOpen ? '▲ 設定隠す' : '⚙️ 設定'"></button>
+                        <button @click="executePrint()" class="tap-btn bg-green-500 hover:bg-green-400 text-white font-bold px-3.5 md:px-5 py-1.5 md:py-2 rounded-xl shadow text-xs md:text-sm flex items-center gap-1">
+                            🖨 印刷する
                         </button>
-                        <button @click="isPrintModalOpen = false" class="tap-btn bg-blue-700 hover:bg-blue-600 px-3.5 py-2 rounded-xl font-bold text-xs md:text-sm border border-blue-500">閉じる ✖</button>
+                        <button @click="isPrintModalOpen = false" class="tap-btn bg-blue-700 hover:bg-blue-600 px-3 py-1.5 md:py-2 rounded-xl font-bold text-xs md:text-sm border border-blue-500">閉じる ✖</button>
                     </div>
                 </div>
 
                 <!-- 印刷設定パネル -->
-                <div class="bg-white border-b border-gray-300 px-4 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs flex-shrink-0">
+                <div x-show="!isPhoneLayout || printSettingsOpen" class="bg-white border-b border-gray-300 px-3 md:px-4 py-2 flex flex-wrap items-center gap-x-3 md:gap-x-4 gap-y-2 text-xs flex-shrink-0 max-h-48 overflow-y-auto">
                     <div class="flex items-center gap-1.5">
                         <span class="font-bold text-gray-600">対象:</span>
                         <select x-model="printConfig.target" @change="refreshPrintPreview()" class="border border-gray-300 rounded-lg px-2 py-1 font-bold text-blue-900 bg-blue-50">
@@ -831,7 +836,9 @@
                         <input type="checkbox" x-model="printConfig.hideDash" @change="refreshPrintPreview()" class="rounded"> 未入力を空白に
                     </label>
                     <div class="flex items-center gap-1 ml-auto">
-                        <span class="font-bold text-gray-600">表示倍率:</span>
+                        <span class="font-bold text-gray-600">倍率:</span>
+                        <button @click="fitPrintPreviewZoom()" class="tap-btn px-2 py-0.5 rounded font-bold bg-indigo-100 text-indigo-900">自動</button>
+                        <button @click="printPreviewZoom = 0.35" :class="printPreviewZoom === 0.35 ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700'" class="tap-btn px-2 py-0.5 rounded font-bold">35%</button>
                         <button @click="printPreviewZoom = 0.55" :class="printPreviewZoom === 0.55 ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700'" class="tap-btn px-2 py-0.5 rounded font-bold">55%</button>
                         <button @click="printPreviewZoom = 0.75" :class="printPreviewZoom === 0.75 ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700'" class="tap-btn px-2 py-0.5 rounded font-bold">75%</button>
                         <button @click="printPreviewZoom = 1" :class="printPreviewZoom === 1 ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700'" class="tap-btn px-2 py-0.5 rounded font-bold">100%</button>
@@ -869,8 +876,8 @@
                 <!-- ホストPC向け：配布用正本出力＆Excel読込＆年度引継 -->
                 <div class="flex flex-col gap-2">
                     <div class="text-xs font-bold text-purple-800">👑 ホストPC・年度更新メンテナンス</div>
-                    <button x-show="canWebShareFiles" @click="isMenuModalOpen = false; shareSyncDataNative()" class="tap-btn bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 px-4 rounded-xl text-sm shadow-sm">
-                        📲 Android共有で提出（Quick Share / ファイル保存）
+                    <button x-show="canWebShareFiles" @click="isMenuModalOpen = false; shareSyncDataNative()" class="tap-btn bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 px-4 rounded-xl text-sm shadow-sm"
+                            x-text="isIOS ? '📲 iPhone共有で提出（AirDrop / ファイル保存）' : '📲 共有で提出（Quick Share / ファイル保存）'">
                     </button>
                     <button @click="isMenuModalOpen = false; exportSyncData(true)" class="tap-btn bg-purple-700 hover:bg-purple-800 text-white font-bold py-2.5 px-4 rounded-xl text-sm shadow-sm">
                         👑 タブレット配布用の「ホスト正本ファイル」を出力
@@ -928,6 +935,14 @@
                 <!-- システム自己診断 -->
                 <div class="bg-gray-50 p-3 rounded-xl border border-gray-200 flex flex-col gap-2 text-xs">
                     <div class="font-bold text-gray-700">🩺 システム自己診断＆大容量ストレージ状態</div>
+                    <div x-show="hasUnsavedExport" class="bg-yellow-50 border border-yellow-400 text-yellow-900 rounded-lg px-2.5 py-1.5 fs-11 font-bold flex items-center justify-between gap-2">
+                        <span>⚠️ 未提出の変更があります</span>
+                        <button @click="isMenuModalOpen = false; exportSyncData(false)" class="tap-btn bg-purple-600 text-white px-2.5 py-1 rounded font-bold fs-11">📤 今すぐ提出</button>
+                    </div>
+                    <div class="flex justify-between text-gray-600">
+                        <span>📦 登録データ総数</span>
+                        <strong class="text-blue-900" x-text="totalMasterCountsLabel"></strong>
+                    </div>
                     <div class="flex justify-between text-gray-600">
                         <span>🗄 保存方式</span>
                         <strong :class="storageMode === 'indexeddb' ? 'text-green-700' : 'text-yellow-700'"
@@ -1453,7 +1468,32 @@
 
                     <!-- タブ2：期限切迫・切れ -->
                     <div x-show="dashboardTab === 'alert'">
-                        <div class="text-xs text-gray-500 mb-2">行クリックで管理表へ移動、「📅 期限更新」で再滅菌後の新期限をその場で登録できます。</div>
+                        <div class="text-xs text-gray-500 mb-2">タップで管理表へ移動、「📅 期限更新」で再滅菌後の新期限をその場で登録できます。</div>
+                        <!-- スマホ縦向き用カード表示 -->
+                        <div class="flex flex-col gap-2 md:hidden">
+                            <template x-for="item in filteredAlertList" :key="'mc_' + item.id">
+                                <div @click="jumpToItem(item.cat, item.dept, item.itemId)"
+                                     class="bg-white rounded-xl p-3 shadow-sm border-l-4 flex flex-col gap-1.5"
+                                     :class="item.isExpired ? 'border-red-600' : 'border-yellow-400'">
+                                    <div class="flex items-start justify-between gap-2">
+                                        <div class="min-w-0">
+                                            <div class="fs-11 text-gray-500 font-bold" x-text="item.catName + ' / ' + item.dept + (item.location && item.location !== '-' ? ' ・ ' + item.location : '')"></div>
+                                            <div class="font-bold text-sm text-gray-900 break-words" x-text="item.name"></div>
+                                            <div x-show="item.memo" class="fs-11 text-indigo-700 mt-0.5" x-text="'💬 ' + item.memo"></div>
+                                        </div>
+                                        <span x-show="item.isExpired" class="flex-shrink-0 bg-red-600 text-white px-2 py-0.5 rounded-full fs-10 font-bold">期限切れ</span>
+                                        <span x-show="!item.isExpired" class="flex-shrink-0 bg-yellow-300 text-yellow-900 px-2 py-0.5 rounded-full fs-10 font-bold">切迫</span>
+                                    </div>
+                                    <div class="flex items-center justify-between pt-1 border-t border-gray-100">
+                                        <span class="font-black text-base text-red-600" x-text="'期限: ' + item.dueDate"></span>
+                                        <button @click.stop="quickUpdateFromDashboard(item.cat, item.dept, item.itemId, currentYM)"
+                                                class="tap-btn bg-blue-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow-sm">📅 期限更新</button>
+                                    </div>
+                                </div>
+                            </template>
+                            <div x-show="filteredAlertList.length === 0" class="bg-white rounded-xl p-8 text-center text-gray-400 font-bold">該当する期限切迫・切れの物品はありません 🎉</div>
+                        </div>
+                        <div class="hidden md:block overflow-x-auto">
                         <table class="w-full bg-white rounded-xl shadow-sm border-collapse text-left whitespace-nowrap text-xs md:text-sm">
                             <thead class="bg-gray-200 sticky top-0">
                                 <tr>
@@ -1495,6 +1535,7 @@
                                 </tr>
                             </tbody>
                         </table>
+                        </div>
                     </div>
 
                     <!-- タブ3：低稼働・滞留 -->
@@ -1510,6 +1551,26 @@
                                 </template>
                             </div>
                         </div>
+                        <div class="flex flex-col gap-2 md:hidden">
+                            <template x-for="item in filteredIdleList" :key="'mi_' + item.id">
+                                <div @click="jumpToItem(item.cat, item.dept, item.itemId)"
+                                     class="bg-white rounded-xl p-3 shadow-sm border-l-4 border-yellow-500 flex flex-col gap-1">
+                                    <div class="flex items-start justify-between gap-2">
+                                        <div class="min-w-0">
+                                            <div class="fs-11 text-gray-500 font-bold" x-text="item.catName + ' / ' + item.dept + (item.location && item.location !== '-' ? ' ・ ' + item.location : '')"></div>
+                                            <div class="font-bold text-sm text-gray-900 break-words" x-text="item.name"></div>
+                                        </div>
+                                        <span class="flex-shrink-0 bg-yellow-500 text-white px-2 py-0.5 rounded-full fs-10 font-bold" x-text="item.idleMonths + 'ヶ月放置'"></span>
+                                    </div>
+                                    <div class="flex items-center justify-between fs-11 text-gray-600 pt-1 border-t border-gray-100">
+                                        <span x-text="'最終更新: ' + item.originLabel"></span>
+                                        <span class="font-bold text-gray-800" x-text="'期限: ' + item.dueDate"></span>
+                                    </div>
+                                </div>
+                            </template>
+                            <div x-show="filteredIdleList.length === 0" class="bg-white rounded-xl p-8 text-center text-gray-400 font-bold" x-text="idleThresholdMonths + 'ヶ月以上滞留している物品はありません ✨'"></div>
+                        </div>
+                        <div class="hidden md:block overflow-x-auto">
                         <table class="w-full bg-white rounded-xl shadow-sm border-collapse text-left whitespace-nowrap text-xs md:text-sm">
                             <thead class="bg-gray-200 sticky top-0">
                                 <tr>
@@ -1542,11 +1603,34 @@
                                 </tr>
                             </tbody>
                         </table>
+                        </div>
                     </div>
 
                     <!-- タブ4：日付逆転エラー（その場修正ボタン付き） -->
                     <div x-show="dashboardTab === 'error'">
                         <div class="text-xs text-gray-500 mb-2">前の月より古い滅菌期限が入力されているセルを表示します。「📅 修正」から該当月を直接直せます。</div>
+                        <div class="flex flex-col gap-2 md:hidden">
+                            <template x-for="err in filteredErrorList" :key="'me_' + err.id">
+                                <div @click="jumpToItem(err.cat, err.dept, err.itemId)"
+                                     class="bg-white rounded-xl p-3 shadow-sm border-l-4 border-green-600 flex flex-col gap-1.5">
+                                    <div class="flex items-start justify-between gap-2">
+                                        <div class="min-w-0">
+                                            <div class="fs-11 text-gray-500 font-bold" x-text="err.catName + ' / ' + err.dept + ' ・ ' + err.ymLabel"></div>
+                                            <div class="font-bold text-sm text-gray-900 break-words" x-text="err.name"></div>
+                                        </div>
+                                        <button @click.stop="quickUpdateFromDashboard(err.cat, err.dept, err.itemId, err.ym)"
+                                                class="tap-btn flex-shrink-0 bg-green-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow-sm">📅 修正</button>
+                                    </div>
+                                    <div class="text-xs font-bold pt-1 border-t border-gray-100">
+                                        <span class="text-gray-500" x-text="err.prevDate"></span>
+                                        <span class="mx-1 text-green-700">➡</span>
+                                        <span class="text-green-700 bg-green-100 px-2 py-0.5 rounded" x-text="err.currDate"></span>
+                                    </div>
+                                </div>
+                            </template>
+                            <div x-show="filteredErrorList.length === 0" class="bg-white rounded-xl p-8 text-center text-gray-400 font-bold">日付逆転エラーはありません ✨</div>
+                        </div>
+                        <div class="hidden md:block overflow-x-auto">
                         <table class="w-full bg-white rounded-xl shadow-sm border-collapse text-left whitespace-nowrap text-xs md:text-sm">
                             <thead class="bg-gray-200 sticky top-0">
                                 <tr>
@@ -1586,6 +1670,7 @@
                                 </tr>
                             </tbody>
                         </table>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -1920,7 +2005,8 @@
                     hideDash: true
                 },
                 printPreviewHtml: '',
-                printPreviewZoom: (window.innerWidth < 900 ? 0.55 : (window.innerWidth < 1280 ? 0.75 : 1)),
+                printPreviewZoom: (window.innerWidth < 500 ? 0.35 : (window.innerWidth < 900 ? 0.55 : (window.innerWidth < 1280 ? 0.75 : 1))),
+                printSettingsOpen: false,
                 bulkAlertModal: { show: false, months: 3 },
 
                 isMenuModalOpen: false,
@@ -1984,6 +2070,17 @@
                 get quickYears() {
                     const y = new Date().getFullYear();
                     return [y - 1, y, y + 1, y + 2, y + 3];
+                },
+
+                get totalMasterCountsLabel() {
+                    let depts = 0, items = 0;
+                    ['instruments', 'consumables'].forEach(cat => {
+                        const obj = this.categories?.[cat] || {};
+                        const ks = Object.keys(obj);
+                        depts += ks.length;
+                        ks.forEach(d => { items += (obj[d]?.length || 0); });
+                    });
+                    return `${depts}科 / ${items.toLocaleString()}物品`;
                 },
 
                 get hasActiveFilters() {
@@ -2070,6 +2167,23 @@
                     } else {
                         this.mobileFocusYM = months[nextIdx];
                         this.renderTableBody();
+                    }
+                },
+
+                jumpToTodayMonth() {
+                    const now = new Date();
+                    const realFY = now.getMonth() < 3 ? now.getFullYear() - 1 : now.getFullYear();
+                    const realYM = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+                    this.currentYM = realYM;
+                    this.mobileFocusYM = realYM;
+                    if (this.currentYear !== realFY) {
+                        this.currentYear = realFY;
+                        this.ensureKeys();
+                        this.recalcBadges();
+                    }
+                    this.renderTableBody();
+                    if (!this.isPhoneLayout || this.mobileViewMode === 'table') {
+                        setTimeout(() => this.scrollToCurrentMonth(), 60);
                     }
                 },
 
@@ -3252,12 +3366,21 @@
                     return opts;
                 },
 
+                fitPrintPreviewZoom() {
+                    const paperPx = this.printConfig.orientation === 'landscape' ? 1080 : 750;
+                    const availPx = Math.max(280, window.innerWidth - 40);
+                    const z = Math.min(1, Math.max(0.3, Math.floor((availPx / paperPx) * 20) / 20));
+                    this.printPreviewZoom = z;
+                },
+
                 openPrintModal(defaultTarget = 'current', fromDashboard = false) {
                     if (!fromDashboard) this.dashboardSearch = '';
                     this.computeDashboardData();
                     this.printConfig.target = defaultTarget;
                     this.printConfig.deptFilter = 'all';
                     this.printConfig.orientation = (defaultTarget === 'pickup' || defaultTarget === 'report') ? 'portrait' : 'landscape';
+                    this.printSettingsOpen = !this.isPhoneLayout;
+                    this.fitPrintPreviewZoom();
                     this.refreshPrintPreview();
                     this.isPrintModalOpen = true;
                 },
@@ -3346,7 +3469,7 @@
                                     <div class="ps-sub">${this.currentYear}年度（4月〜翌3月） / 登録物品数: ${items.length}件</div>
                                 </div>
                                 <div style="display:flex;align-items:flex-end;">
-                                    <div class="ps-meta">印刷日: ${todayStr}<br>${this.deviceName ? '端末: ' + this.escapeHtml(this.deviceName) : 'OP室滅菌管理 v49'}</div>
+                                    <div class="ps-meta">印刷日: ${todayStr}<br>${this.deviceName ? '端末: ' + this.escapeHtml(this.deviceName) : 'OP室滅菌管理 v54'}</div>
                                     ${this.buildSignBoxHtml()}
                                 </div>
                             </div>
@@ -3543,7 +3666,7 @@
 
                 registerServiceWorker() {
                     if (!('serviceWorker' in navigator)) return;
-                    navigator.serviceWorker.register('./sw.js?v=49').then(reg => {
+                    navigator.serviceWorker.register('./sw.js?v=54').then(reg => {
                         this.swRegistration = reg;
                         if (reg.active) this.swReady = true;
                         if (reg.waiting) { this.waitingWorker = reg.waiting; this.updateAvailable = true; }
@@ -3579,7 +3702,7 @@
                         try {
                             await this.swRegistration.update();
                             setTimeout(() => {
-                                if (!this.updateAvailable) this.showToast('✅ 現在すでに最新版（v49）です');
+                                if (!this.updateAvailable) this.showToast('✅ 現在すでに最新版（v54）です');
                             }, 800);
                         } catch (e) { this.showToast('確認に失敗しました', 'error'); }
                     }
@@ -3944,7 +4067,7 @@
                     this.offlineCacheCount = 0;
                     if ('caches' in window) {
                         try {
-                            const cache = await caches.open('op-sterilization-v49');
+                            const cache = await caches.open('op-sterilization-v54');
                             const keys = await cache.keys();
                             this.offlineCacheCount = keys.length;
                         } catch (e) {}
@@ -3956,7 +4079,7 @@
                 async exportSyncData(isMasterPack = false) {
                     await this.flushPersist();
                     const syncData = {
-                        version: 49,
+                        version: 54,
                         isMasterPack: Boolean(isMasterPack),
                         deviceName: this.deviceName || (isMasterPack ? 'ホストPC' : '未設定端末'),
                         categories: this.categories,
@@ -3986,7 +4109,7 @@
                 async shareSyncDataNative() {
                     await this.flushPersist();
                     const syncData = {
-                        version: 49,
+                        version: 54,
                         isMasterPack: false,
                         deviceName: this.deviceName || 'Androidタブレット',
                         categories: this.categories,
@@ -4781,21 +4904,27 @@
                 exportFullReportToExcel() {
                     this.computeDashboardData();
                     const wb = XLSX.utils.book_new();
+                    const addSizedSheet = (rows, widths, name) => {
+                        const ws = XLSX.utils.aoa_to_sheet(rows);
+                        ws['!cols'] = widths.map(wch => ({ wch }));
+                        XLSX.utils.book_append_sheet(wb, ws, name);
+                    };
+
                     const sumRows = [['分類', '科目', '今月確認日', '入力済', '総物品数', '進捗率(%)', '期限切れ', '切迫', '日付逆転', `滞留(${this.idleThresholdMonths}ヶ月〜)`]];
                     this.deptSummaryList.forEach(d => sumRows.push([d.catName, d.dept, d.checkDate || '未設定', d.filled, d.total, d.percent, d.expired, d.warn, d.errors, d.idle]));
-                    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sumRows), '科別サマリー');
+                    addSizedSheet(sumRows, [12, 22, 12, 9, 10, 11, 10, 8, 10, 14], '科別サマリー');
 
                     const alertRows = [['分類', '科目', '場所', '物品名', 'メモ', '滅菌期限', '状態', '個別アラート(ヶ月前)']];
                     this.alertList.forEach(a => alertRows.push([a.catName, a.dept, a.location, a.name, a.memo || '', a.dueDate, a.isExpired ? '期限切れ' : '切迫', a.alertThreshold]));
-                    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(alertRows), '期限切れ・切迫');
+                    addSizedSheet(alertRows, [12, 20, 14, 34, 20, 14, 11, 18], '期限切れ・切迫');
 
                     const idleRows = [['分類', '科目', '場所', '物品名', '最終更新月', '設定期限', '滞留月数']];
                     this.idleList.forEach(i => idleRows.push([i.catName, i.dept, i.location, i.name, i.originLabel, i.dueDate, i.idleMonths]));
-                    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(idleRows), '低稼働・滞留');
+                    addSizedSheet(idleRows, [12, 20, 14, 34, 13, 14, 10], '低稼働・滞留');
 
                     const errRows = [['分類', '科目', '場所', '物品名', '発生月', '前回期限', '今回期限']];
                     this.errorList.forEach(e => errRows.push([e.catName, e.dept, e.location, e.name, e.ymLabel, e.prevDate, e.currDate]));
-                    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(errRows), '日付逆転エラー');
+                    addSizedSheet(errRows, [12, 20, 14, 34, 13, 14, 14], '日付逆転エラー');
 
                     const d = new Date();
                     XLSX.writeFile(wb, `OP室_全体集計レポート_${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.xlsx`);
@@ -4986,14 +5115,15 @@
                         let exceljsWb = null;
                         try { exceljsWb = new ExcelJS.Workbook(); await exceljsWb.xlsx.load(buffer.slice(0)); } catch (err) {}
 
-                        workbook.SheetNames.forEach(sheetName => {
-                            if (sheetName === '見本') return;
-                            const json = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { header: 1 });
+                        workbook.SheetNames.forEach(rawSheetName => {
+                            const sheetName = String(rawSheetName || '').trim();
+                            if (!sheetName || sheetName === '見本') return;
+                            const json = XLSX.utils.sheet_to_json(workbook.Sheets[rawSheetName], { header: 1 });
                             const cleanStr = (v) => String(v ?? '').replace(/[\u200B-\u200D\uFEFF\u00A0]/g, ' ').trim();
                             let locCol = -1, itemCol = -1, memoCol = -1, startRow = -1;
-                            for (let r = 0; r < Math.min(10, json.length); r++) {
+                            for (let r = 0; r < Math.min(15, json.length); r++) {
                                 if (!json[r]) continue;
-                                for (let c = 0; c < Math.min(5, json[r].length || 0); c++) {
+                                for (let c = 0; c < Math.min(8, json[r].length || 0); c++) {
                                     if (cleanStr(json[r][c]) === '場所') {
                                         locCol = c;
                                         for (let nc = c + 1; nc < Math.min(c + 4, json[r].length); nc++) {
@@ -5030,7 +5160,7 @@
                             const extractColor = (rIdx, cIdx) => {
                                 if (!exceljsWb) return '';
                                 try {
-                                    const cell = exceljsWb.getWorksheet(sheetName)?.getRow(rIdx + 1).getCell(cIdx + 1);
+                                    const cell = exceljsWb.getWorksheet(rawSheetName)?.getRow(rIdx + 1).getCell(cIdx + 1);
                                     if (cell?.fill?.type === 'pattern' && cell.fill.fgColor?.argb?.length === 8) {
                                         const argb = cell.fill.fgColor.argb, hex = '#' + argb.substring(2);
                                         if (hex.toUpperCase() !== '#000000' && argb.substring(0, 2) !== '00') return hex;
